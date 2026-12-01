@@ -766,8 +766,9 @@ void main() {
   });
 }
 
-/// Counts the Exercise Memory query (`LoggedSetRepository.rememberSetsFor`),
-/// the only select that reads the `memory_row` column.
+/// Counts Exercise Memory reads (`LoggedSetRepository.rememberSetsFor`) by
+/// their first query, the only select that reads the `memory_workout`
+/// column; it runs once per read.
 class _MemoryQueryCounter extends QueryInterceptor {
   var count = 0;
 
@@ -777,7 +778,7 @@ class _MemoryQueryCounter extends QueryInterceptor {
     String statement,
     List<Object?> args,
   ) {
-    if (statement.contains('memory_row')) {
+    if (statement.contains('memory_workout')) {
       count += 1;
     }
     return super.runSelect(executor, statement, args);

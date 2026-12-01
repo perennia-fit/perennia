@@ -11765,13 +11765,25 @@ class LoggedSetRepository {
   /// The Last Session of each of [exerciseIds] for [current]
   /// (docs/designs/exercise-memory.md, Technical Plan sections 1 and 3).
   ///
-  /// One query fetches the exercises' Sets that are not deleted and are
+  /// The candidates are the exercises' Sets that are not deleted and are
   /// completed, joined to their Workouts and left-joined to each Workout's
-  /// active Template Link. It deliberately filters nothing else and never
-  /// orders: every other rule, and every tie-break, lives in [rememberSets],
-  /// which the server runs on the same candidates so an app and an agent
-  /// materialize remember the same Sets. An exercise with no candidate rows
-  /// (or not in the catalog) gets [RememberedSets.none].
+  /// active Template Link. Every rule, and every tie-break, lives in
+  /// [rememberSets], which the server runs on all the candidates at once;
+  /// the app reads them in two steps only because a long history makes one
+  /// read too slow for opening an exercise (exerciseOpenMemoryBudget):
+  ///
+  /// 1. one query lists each exercise's candidate Workouts, with no Sets;
+  /// 2. the Sets are read Workout by Workout in the order of
+  ///    [_memoryReadOrder], in batches that double, and [rememberSets] runs
+  ///    after each batch on every Workout and the Sets read so far. Reading
+  ///    stops once it returns a Last Session, or when every Workout is read.
+  ///
+  /// The order makes the early answer the same as the one over every
+  /// candidate: a Workout not yet read is older than every Workout read in
+  /// its group, and the Template group (when [current] has a Template) is
+  /// read before the rest, so neither tier can pick differently later. An
+  /// exercise with no candidate Workouts (or not in the catalog) gets
+  /// [RememberedSets.none].
   Future<Map<String, RememberedSets>> rememberSetsFor({
     required MemoryWorkoutRef current,
     required Iterable<String> exerciseIds,
@@ -11789,37 +11801,21 @@ class LoggedSetRepository {
         row.id: _decodeDimensions(row.dimensionIds).dimensions,
     };
 
-    // One row per Workout (and active Template Link) holding the
-    // exercise's Sets, packed into one text column (_MemoryRow): on a long
-    // history the cost is per row read across FFI, not the query, and
-    // packing each Workout's Sets with group_concat is what keeps opening
-    // an exercise inside exerciseOpenMemoryBudget and materialize inside
-    // materializeTemplateBudget. GROUP BY neither filters nor orders: the
-    // rows are the same candidates, and group_concat's order is undefined,
-    // which is fine because rememberSets orders them. The WHERE clause fixes
-    // every Set's deleted and completed state, so those are not read back.
+    // Step 1: one row per exercise, Workout and active Template Link,
+    // packed into one text column (_MemoryWorkoutRow), with no Sets.
     final placeholders = List<String>.filled(ids.length, '?').join(', ');
-    final rows = await _database.customSelect(
+    final workoutRows = await _database.customSelect(
       'SELECT '
       'g.exercise_id || char(31) || g.workout_id '
       '|| char(31) || w.started_at '
       "|| char(31) || CASE WHEN w.deleted_at IS NULL THEN '' ELSE 'd' END "
       "|| char(31) || coalesce(l.id, '') "
-      "|| char(31) || coalesce(l.workout_template_id, '') "
-      '|| char(31) || g.sets AS memory_row '
+      "|| char(31) || coalesce(l.workout_template_id, '') AS memory_workout "
       'FROM ('
-      // printf renders a NULL %s as an empty string, and builds each Set's
-      // text in one step, which is cheaper than a chain of ||.
-      'SELECT s.exercise_id, s.workout_id, group_concat(printf('
-      "'%s\u001e%d\u001e%s\u001e%s\u001e%s\u001e%s\u001e%s\u001e%s"
-      "\u001e%s\u001e%s', "
-      's.id, s.position, s.load_entered, s.load_unit, '
-      's.reps_entered, s.reps_unit, s.duration_entered, s.duration_unit, '
-      's.distance_entered, s.distance_unit), char(29)) AS sets '
+      'SELECT DISTINCT s.exercise_id, s.workout_id '
       'FROM logged_sets s '
       'WHERE s.exercise_id IN ($placeholders) '
-      'AND s.deleted_at IS NULL AND s.is_completed = 1 '
-      'GROUP BY s.exercise_id, s.workout_id'
+      'AND s.deleted_at IS NULL AND s.is_completed = 1'
       ') g '
       'INNER JOIN workout_sessions w ON w.id = g.workout_id '
       'LEFT OUTER JOIN template_links l '
@@ -11831,91 +11827,199 @@ class LoggedSetRepository {
 
     final workoutById = <String, ({DateTime startedAt, bool deleted})>{};
     final linkByWorkoutId = <String, ({String id, String templateId})>{};
-    final setsByExerciseId = <String, List<MemoryCandidateSet>>{};
-    // A Workout's Sets of one exercise, read once even when two active
-    // Template Links bring its row twice.
-    final readWorkoutSets = <String>{};
-    // Long histories repeat the same few values; parse each distinct one once.
-    final valuesByKey = <String, LoggedSet>{};
-    for (final row in rows) {
-      final fields = (row.data['memory_row']! as String).split('\u001f');
-      final workoutId = fields[_MemoryRow.workoutId];
-      if (!workoutById.containsKey(workoutId)) {
-        workoutById[workoutId] = (
-          // Drift stores a DateTime as whole seconds since the epoch.
-          startedAt: DateTime.fromMillisecondsSinceEpoch(
-            int.parse(fields[_MemoryRow.workoutStartedAt]) * 1000,
-            isUtc: true,
-          ),
-          deleted: fields[_MemoryRow.workoutDeleted].isNotEmpty,
-        );
-      }
+    final workoutIdsByExerciseId = <String, Set<String>>{};
+    for (final row in workoutRows) {
+      final fields = (row.data['memory_workout']! as String).split('\u001f');
+      final workoutId = fields[_MemoryWorkoutRow.workoutId];
+      workoutById[workoutId] ??= (
+        // Drift stores a DateTime as whole seconds since the epoch.
+        startedAt: DateTime.fromMillisecondsSinceEpoch(
+          int.parse(fields[_MemoryWorkoutRow.workoutStartedAt]) * 1000,
+          isUtc: true,
+        ),
+        deleted: fields[_MemoryWorkoutRow.workoutDeleted].isNotEmpty,
+      );
       // A Workout has at most one active Template Link; should a sync race
       // ever leave two, the smallest link id decides, so the choice never
-      // depends on row order. Its Sets then come once per link, and are
-      // read once.
-      final linkId = fields[_MemoryRow.linkId];
+      // depends on row order.
+      final linkId = fields[_MemoryWorkoutRow.linkId];
       final knownLink = linkByWorkoutId[workoutId];
       if (linkId.isNotEmpty &&
           (knownLink == null || linkId.compareTo(knownLink.id) < 0)) {
         linkByWorkoutId[workoutId] = (
           id: linkId,
-          templateId: fields[_MemoryRow.workoutTemplateId],
+          templateId: fields[_MemoryWorkoutRow.workoutTemplateId],
         );
       }
-      final exerciseId = fields[_MemoryRow.exerciseId];
-      if (!readWorkoutSets.add('$exerciseId\u001f$workoutId')) {
-        continue;
-      }
-      final candidates =
-          setsByExerciseId[exerciseId] ??= <MemoryCandidateSet>[];
-      for (final packedSet in fields[_MemoryRow.sets].split('\u001d')) {
-        final idEnd = packedSet.indexOf('\u001e');
-        final positionEnd = packedSet.indexOf('\u001e', idEnd + 1);
-        final valuesKey = packedSet.substring(positionEnd + 1);
-        candidates.add(MemoryCandidateSet(
-          id: packedSet.substring(0, idEnd),
-          workoutId: workoutId,
-          position: int.parse(packedSet.substring(idEnd + 1, positionEnd)),
-          deleted: false,
-          completed: true,
-          values: valuesByKey[valuesKey] ??= _memoryValuesFromPacked(
-            valuesKey,
-          ),
-        ));
-      }
+      (workoutIdsByExerciseId[fields[_MemoryWorkoutRow.exerciseId]] ??=
+              <String>{})
+          .add(workoutId);
     }
 
-    final candidateWorkouts = <MemoryCandidateWorkout>[
+    final candidateWorkoutById = <String, MemoryCandidateWorkout>{
       for (final MapEntry(key: id, value: workout) in workoutById.entries)
-        MemoryCandidateWorkout(
+        id: MemoryCandidateWorkout(
           id: id,
           startedAt: workout.startedAt,
           deleted: workout.deleted,
           workoutTemplateId: linkByWorkoutId[id]?.templateId,
         ),
-    ];
-    final result = <String, RememberedSets>{};
-    for (final exerciseId in ids) {
-      final dimensions = dimensionsByExerciseId[exerciseId];
-      final candidates = setsByExerciseId[exerciseId];
-      final remembered = dimensions == null || candidates == null
-          ? RememberedSets.none
-          : rememberSets(
-              current: current,
-              dimensions: dimensions,
-              workouts: candidateWorkouts,
-              sets: candidates,
-            );
-      if (kDebugMode) {
+    };
+    final candidateWorkouts =
+        candidateWorkoutById.values.toList(growable: false);
+
+    // Step 2: each exercise's Sets, Workout by Workout in read order.
+    final readOrderByExerciseId = <String, List<String>>{
+      for (final exerciseId in ids)
+        if (dimensionsByExerciseId.containsKey(exerciseId) &&
+            workoutIdsByExerciseId.containsKey(exerciseId))
+          exerciseId: _memoryReadOrder(
+            current,
+            [
+              for (final workoutId in workoutIdsByExerciseId[exerciseId]!)
+                candidateWorkoutById[workoutId]!,
+            ],
+          ),
+    };
+    final readCountByExerciseId = <String, int>{
+      for (final exerciseId in readOrderByExerciseId.keys) exerciseId: 0,
+    };
+    final setsByExerciseId = <String, List<MemoryCandidateSet>>{
+      for (final exerciseId in readOrderByExerciseId.keys)
+        exerciseId: <MemoryCandidateSet>[],
+    };
+    // Long histories repeat the same few values; parse each distinct one once.
+    final valuesByKey = <String, LoggedSet>{};
+    final result = <String, RememberedSets>{
+      for (final exerciseId in ids) exerciseId: RememberedSets.none,
+    };
+    final pending = readOrderByExerciseId.keys.toSet();
+    var batchSize = _memoryFirstReadBatch;
+    while (pending.isNotEmpty) {
+      final requested = <String>{};
+      final requestedWorkoutIds = <String>{};
+      for (final exerciseId in pending) {
+        final order = readOrderByExerciseId[exerciseId]!;
+        final start = readCountByExerciseId[exerciseId]!;
+        final end = math.min(start + batchSize, order.length);
+        for (final workoutId in order.sublist(start, end)) {
+          requested.add('$exerciseId\u001f$workoutId');
+          requestedWorkoutIds.add(workoutId);
+        }
+        readCountByExerciseId[exerciseId] = end;
+      }
+      await _readMemorySets(
+        exerciseIds: pending,
+        workoutIds: requestedWorkoutIds,
+        // Only the requested pairs: a Set of another exercise's batch read
+        // out of order would let an older Workout answer early.
+        accept: requested.contains,
+        setsByExerciseId: setsByExerciseId,
+        valuesByKey: valuesByKey,
+      );
+      for (final exerciseId in pending.toList(growable: false)) {
+        final remembered = rememberSets(
+          current: current,
+          dimensions: dimensionsByExerciseId[exerciseId]!,
+          workouts: candidateWorkouts,
+          sets: setsByExerciseId[exerciseId]!,
+        );
+        if (remembered.tier != MemoryTier.none ||
+            readCountByExerciseId[exerciseId] ==
+                readOrderByExerciseId[exerciseId]!.length) {
+          result[exerciseId] = remembered;
+          pending.remove(exerciseId);
+        }
+      }
+      batchSize *= 2;
+    }
+
+    if (kDebugMode) {
+      for (final MapEntry(key: exerciseId, value: remembered)
+          in result.entries) {
         debugPrint(
           'Exercise Memory: $exerciseId tier=${remembered.tier.name} '
           'source=${remembered.sourceWorkoutId}',
         );
       }
-      result[exerciseId] = remembered;
     }
     return result;
+  }
+
+  /// Reads the Sets of [exerciseIds] in [workoutIds] that are not deleted
+  /// and are completed, and adds those of each pair [accept] takes to
+  /// [setsByExerciseId].
+  ///
+  /// One row per exercise and Workout, its Sets packed into one text column
+  /// with group_concat (_MemorySetsRow): the cost is per row read across
+  /// FFI, not the query. group_concat's order is undefined, which is fine
+  /// because [rememberSets] orders the Sets. The WHERE clause fixes every
+  /// Set's deleted and completed state, so those are not read back.
+  Future<void> _readMemorySets({
+    required Set<String> exerciseIds,
+    required Set<String> workoutIds,
+    required bool Function(String pair) accept,
+    required Map<String, List<MemoryCandidateSet>> setsByExerciseId,
+    required Map<String, LoggedSet> valuesByKey,
+  }) async {
+    final exercisePlaceholders =
+        List<String>.filled(exerciseIds.length, '?').join(', ');
+    final allWorkoutIds = workoutIds.toList(growable: false);
+    // Bound the bound variables of one statement.
+    for (var start = 0;
+        start < allWorkoutIds.length;
+        start += _memoryWorkoutIdsPerQuery) {
+      final chunk = allWorkoutIds.sublist(
+        start,
+        math.min(start + _memoryWorkoutIdsPerQuery, allWorkoutIds.length),
+      );
+      final workoutPlaceholders =
+          List<String>.filled(chunk.length, '?').join(', ');
+      final rows = await _database.customSelect(
+        'SELECT s.exercise_id || char(31) || s.workout_id || char(31) || '
+        // printf renders a NULL %s as an empty string, and builds each Set's
+        // text in one step, which is cheaper than a chain of ||.
+        'group_concat(printf('
+        "'%s\u001e%d\u001e%s\u001e%s\u001e%s\u001e%s\u001e%s\u001e%s"
+        "\u001e%s\u001e%s', "
+        's.id, s.position, s.load_entered, s.load_unit, '
+        's.reps_entered, s.reps_unit, s.duration_entered, s.duration_unit, '
+        's.distance_entered, s.distance_unit), char(29)) AS memory_sets '
+        'FROM logged_sets s '
+        'WHERE s.workout_id IN ($workoutPlaceholders) '
+        'AND s.exercise_id IN ($exercisePlaceholders) '
+        'AND s.deleted_at IS NULL AND s.is_completed = 1 '
+        'GROUP BY s.exercise_id, s.workout_id',
+        variables: <Variable<Object>>[
+          for (final id in chunk) Variable<String>(id),
+          for (final id in exerciseIds) Variable<String>(id),
+        ],
+      ).get();
+      for (final row in rows) {
+        final fields = (row.data['memory_sets']! as String).split('\u001f');
+        final exerciseId = fields[_MemorySetsRow.exerciseId];
+        final workoutId = fields[_MemorySetsRow.workoutId];
+        if (!accept('$exerciseId\u001f$workoutId')) {
+          continue;
+        }
+        final candidates = setsByExerciseId[exerciseId]!;
+        for (final packedSet in fields[_MemorySetsRow.sets].split('\u001d')) {
+          final idEnd = packedSet.indexOf('\u001e');
+          final positionEnd = packedSet.indexOf('\u001e', idEnd + 1);
+          final valuesKey = packedSet.substring(positionEnd + 1);
+          candidates.add(MemoryCandidateSet(
+            id: packedSet.substring(0, idEnd),
+            workoutId: workoutId,
+            position: int.parse(packedSet.substring(idEnd + 1, positionEnd)),
+            deleted: false,
+            completed: true,
+            values: valuesByKey[valuesKey] ??= _memoryValuesFromPacked(
+              valuesKey,
+            ),
+          ));
+        }
+      }
+    }
   }
 
   /// The Last Session of each of [exerciseIds] for the existing Workout
@@ -19697,19 +19801,53 @@ LoggedSet _loggedSetValuesFromRow(LoggedSetRow row) {
   return values.isEmpty ? LoggedSet.completion() : LoggedSet.fromValues(values);
 }
 
-/// The field indexes of one packed row of the Exercise Memory query.
-abstract final class _MemoryRow {
+/// The fields of one memory Workouts row, U+001F between them.
+abstract final class _MemoryWorkoutRow {
   static const exerciseId = 0;
   static const workoutId = 1;
   static const workoutStartedAt = 2;
   static const workoutDeleted = 3;
   static const linkId = 4;
   static const workoutTemplateId = 5;
+}
+
+/// The fields of one memory Sets row, U+001F between them.
+abstract final class _MemorySetsRow {
+  static const exerciseId = 0;
+  static const workoutId = 1;
 
   /// The Workout's Sets of the exercise, U+001D between Sets. Each Set is
   /// its id, its position, then each dimension's entered text and unit in
   /// [DimensionId] order, U+001E between fields.
-  static const sets = 6;
+  static const sets = 2;
+}
+
+/// How many Workouts of each exercise the first memory read takes; each
+/// later read takes twice as many. The Last Session is usually the latest
+/// Workout, so the first read is usually the only one.
+const _memoryFirstReadBatch = 4;
+
+/// The most Workout ids one memory Sets query binds.
+const _memoryWorkoutIdsPerQuery = 500;
+
+/// The order [LoggedSetRepository.rememberSetsFor] reads [workouts]' Sets
+/// in: when [current] has a Workout Template, the Workouts linked to it
+/// first, then the rest; each group latest first
+/// ([compareMemoryCandidateWorkoutsLatestFirst]).
+List<String> _memoryReadOrder(
+  MemoryWorkoutRef current,
+  List<MemoryCandidateWorkout> workouts,
+) {
+  final templateId = current.workoutTemplateId;
+  int group(MemoryCandidateWorkout workout) =>
+      templateId != null && workout.workoutTemplateId == templateId ? 0 : 1;
+  final ordered = [...workouts]..sort((a, b) {
+      final byGroup = group(a).compareTo(group(b));
+      return byGroup != 0
+          ? byGroup
+          : compareMemoryCandidateWorkoutsLatestFirst(a, b);
+    });
+  return [for (final workout in ordered) workout.id];
 }
 
 /// A memory candidate's values from their packed fields: each dimension's

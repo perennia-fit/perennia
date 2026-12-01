@@ -34,6 +34,12 @@
 /// could pick a different Last Session on each side. Everything that decides
 /// the answer is here, where the vector checks it.
 ///
+/// The app reads its candidates in steps
+/// (`LoggedSetRepository.rememberSetsFor`), latest first by
+/// [compareMemoryCandidateWorkoutsLatestFirst], and stops once
+/// [rememberSets] answers; the read order is what makes that answer the one
+/// over every candidate.
+///
 /// The TypeScript twin is `apps/server/src/exercise-memory.ts`. The design
 /// record is `docs/designs/exercise-memory.md`, Technical Plan sections 1
 /// and 2.
@@ -312,14 +318,25 @@ SetDimensionValue? _placeholderFor(DimensionId dimension) {
   };
 }
 
+/// Orders candidate Workouts latest first, by the same rule [rememberSets]
+/// uses to pick the latest: `startedAt` in whole UTC seconds, then the
+/// greater id, by code unit. A caller that reads candidates in steps reads
+/// them in this order, so every Workout later than the one picked has been
+/// read.
+int compareMemoryCandidateWorkoutsLatestFirst(
+  MemoryCandidateWorkout a,
+  MemoryCandidateWorkout b,
+) {
+  final bySecond = _epochSecond(b.startedAt).compareTo(
+    _epochSecond(a.startedAt),
+  );
+  return bySecond != 0 ? bySecond : b.id.compareTo(a.id);
+}
+
 /// Whether [a] is later than [b]: by `startedAt` in whole UTC seconds, then
 /// by the greater id, by code unit.
-bool _isLater(MemoryCandidateWorkout a, MemoryCandidateWorkout b) {
-  final bySecond = _epochSecond(a.startedAt).compareTo(
-    _epochSecond(b.startedAt),
-  );
-  return bySecond != 0 ? bySecond > 0 : a.id.compareTo(b.id) > 0;
-}
+bool _isLater(MemoryCandidateWorkout a, MemoryCandidateWorkout b) =>
+    compareMemoryCandidateWorkoutsLatestFirst(a, b) < 0;
 
 /// [instant] as whole UTC seconds since the epoch, rounded down.
 int _epochSecond(DateTime instant) {

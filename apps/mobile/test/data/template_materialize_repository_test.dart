@@ -511,6 +511,78 @@ void main() {
         expect(again.every((set) => set.values.load == null), isTrue);
       });
 
+      test(
+          'rememberSetsFor reads past its first batch of Workouts: an older '
+          'same-Template Workout behind many newer ones still wins, and the '
+          'exercise tier skips newer Workouts with no qualifying Set',
+          () async {
+        final push = await pushA();
+        final sameTemplate = await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday.subtract(const Duration(days: 60)),
+          templateId: push.templateId,
+          performed: <LoggedSet>[loadReps('70', '8')],
+        );
+        // More newer Workouts than one batch reads, none of Push A.
+        for (var day = 1; day <= 12; day += 1) {
+          await pastWorkout(
+            exerciseId: push.exerciseId,
+            startedAt: monday.subtract(Duration(days: 60 - day)),
+            performed: <LoggedSet>[loadReps('90', '5')],
+          );
+        }
+        final latestQualifying = await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday.subtract(const Duration(days: 40)),
+          performed: <LoggedSet>[loadReps('95', '5')],
+        );
+        // Newer still, but logged without a load: they never qualify.
+        for (var day = 1; day <= 12; day += 1) {
+          await pastWorkout(
+            exerciseId: push.exerciseId,
+            startedAt: monday.subtract(Duration(days: 40 - day)),
+            performed: <LoggedSet>[
+              LoggedSet.fromValues(const <SetDimensionValue>[
+                SetDimensionValue(
+                  dimension: DimensionId.reps,
+                  entered: '5',
+                  unit: TrainingUnit.repetition,
+                ),
+              ]),
+            ],
+          );
+        }
+
+        final byTemplate = await repositories.sets.rememberSetsFor(
+          current: MemoryWorkoutRef(
+            id: null,
+            startedAt: today,
+            workoutTemplateId: push.templateId,
+          ),
+          exerciseIds: <String>[push.exerciseId],
+        );
+        expect(byTemplate[push.exerciseId]!.tier, MemoryTier.template);
+        expect(byTemplate[push.exerciseId]!.sourceWorkoutId, sameTemplate);
+
+        final byExercise = await repositories.sets.rememberSetsFor(
+          current: MemoryWorkoutRef(
+            id: null,
+            startedAt: today,
+            workoutTemplateId: null,
+          ),
+          exerciseIds: <String>[push.exerciseId],
+        );
+        expect(byExercise[push.exerciseId]!.tier, MemoryTier.exercise);
+        expect(
+          byExercise[push.exerciseId]!.sourceWorkoutId,
+          latestQualifying,
+        );
+        expect(
+          byExercise[push.exerciseId]!.sets.single.load?.entered,
+          '95',
+        );
+      });
+
       test('CUJ 13: a stored Prescription load is ignored', () async {
         final benchId = await createExercise(name: 'Bench');
         final push = await pushA(storedLoad: '100', exerciseId: benchId);

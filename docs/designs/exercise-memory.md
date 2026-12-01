@@ -354,6 +354,8 @@ Log set reads only the stored Planned Sets.
 A pure function with the same contract in Dart and TypeScript. All filtering
 and ordering happens inside it. The query that fetches its input (section 3)
 may filter only by exercise id, not deleted and completed, and never orders.
+The app may read those candidates in steps (section 3) when every step's
+answer is provably the one over all of them; the SQL still decides nothing.
 
 **Types.** These are shown as Dart; TS uses the same names in camelCase.
 
@@ -489,6 +491,23 @@ source per case: Add set and the form never disagree.
 *   **Both sides.** Materialize fetches every exercise of the Template in one
     query. All filtering and ordering beyond the query's filters happens in
     `rememberSets`.
+*   **App, read in steps.** One query over every candidate reads too slowly
+    for `exerciseOpenMemoryBudget` on the 50k-set fixture, so
+    `rememberSetsFor` reads them in two steps:
+    1.  One query lists each exercise's candidate Workouts (the same joins and
+        filters), with no Sets.
+    2.  It reads the Sets Workout by Workout, in batches that start at 4 and
+        double, and runs `rememberSets` after each batch on every candidate
+        Workout and the Sets read so far. It stops when the answer is not
+        `none`, or every Workout is read.
+
+    The read order makes each early answer the one over all candidates:
+    *   When `current` has a Template id, its linked Workouts come first.
+    *   Then the rest, each group latest first by `rememberSets`' own rule
+        (`compareMemoryCandidateWorkoutsLatestFirst`).
+
+    A Workout not yet read is older than every Workout read in its group.
+    Neither tier can then pick differently. The server reads in one query.
 
 ### 4. Carry-forward with an absent load
 
@@ -949,6 +968,8 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
         `PlannedSetValues`.
     *   The functions `rememberSets` and `plannedValuesFor` (sections 1 and
         2). The ordinal pairing is a private helper.
+    *   `compareMemoryCandidateWorkoutsLatestFirst`, the order `rememberSets`
+        picks the latest by, for the app's stepped read (section 3).
     *   `const exerciseMemoryGoldenSchemaVersion = 1`.
     *   A library docstring stating the Last Session rule, and why the
         filtering lives here and not in SQL.
@@ -968,8 +989,9 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Proposed Changes**:
     *   **Add** `LoggedSetRepository.rememberSetsFor({required MemoryWorkoutRef
         current, required Iterable<String> exerciseIds}) ->
-        Future<Map<String, RememberedSets>>`: the query of section 3, then
-        `rememberSets` for each exercise.
+        Future<Map<String, RememberedSets>>`: the query of section 3, read
+        in steps as section 3 describes, then `rememberSets` for each
+        exercise.
     *   **Add** `rememberSetsForWorkout(String workoutId, Iterable<String>
         exerciseIds)`, which reads the Workout and its active Template Link
         to build `current`.
