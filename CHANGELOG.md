@@ -43,6 +43,13 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
   `materializeAgentWorkoutTemplate` (`agent_materialize_workout_template`) now
   takes each Planned Set's load from the exercise's Last Session, set by set, as
   the app does; the load is empty when the exercise was never performed.
+- **Update on the Finish summary appears only when you add or remove exercises,
+  change the number of sets, or change Exercise Groups, and it no longer copies
+  your loads or reps into the saved workout.**
+- **Agents' template updates merge structure.**
+  `updateAgentWorkoutTemplateFromWorkout` merges structure into the saved
+  workout instead of replacing it; `changedExercises` lists exercises whose
+  number of sets changed.
 
 ### Fixed
 
