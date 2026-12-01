@@ -267,6 +267,12 @@ rectangles with `md` corners, never FABs.
   (Add Exercise, Add To Group, Home).
 - **Inputs/forms (secondary screens):** filled fields on surface color with a 1px
   divider-color stroke, `md` corners, Signal Cyan focus stroke; no floating labels.
+- **Prescription row (Template editor):** a Fixed values / Copy previous segmented
+  toggle, then target fields for reps, duration and distance as the exercise records
+  them, each optional; there is no load field, because a saved workout plans sets and
+  targets and the load comes from the Last Session. Copy previous hides the target
+  fields and shows "Every value from last time" in the secondary text color. The
+  row's summary never shows load: "3 × 8 reps", "3 × 8 reps · 60 sec", or "3 sets".
 - **Disclosure line:** one or two sentences directly under a screen's title (on
   onboarding it sits in the footer rather than under the title) saying who can read
   what the screen holds, in the `caption` type with the `text-secondary-light` /

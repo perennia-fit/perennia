@@ -6,7 +6,7 @@ class ExercisePage extends TrainingScreen {
     required super.workoutExerciseId,
     super.initialWorkoutExercise,
     super.initialExercise,
-    super.initialPriorSet,
+    super.initialFirstSetValues,
     super.setsStream,
     super.recordSetIdsStream,
     super.enableRestTimerTicker,

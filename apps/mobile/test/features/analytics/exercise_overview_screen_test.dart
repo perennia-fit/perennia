@@ -6,6 +6,7 @@ import 'package:perennia/data/local/app_database.dart';
 import 'package:perennia/data/repositories/training_repositories.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
 import 'package:perennia/features/analytics/widgets/exercise_overview_screen.dart';
+import 'package:perennia/l10n/app_localizations.dart';
 import 'package:perennia/theme/theme.dart';
 
 void main() {
@@ -85,6 +86,53 @@ void main() {
         tester,
         find.byKey(ExerciseOverviewScreen.prBadgeKey(recordSetId)),
       );
+      await _disposeWidgetTree(tester);
+    });
+
+    testWidgets('a Set with no load shows a dash read as no load yet',
+        (tester) async {
+      final exerciseId = await repositories.exercises.create(
+        ExerciseDraft(
+          name: 'Bench Press',
+          type: ExerciseType(<DimensionId>[
+            DimensionId.load,
+            DimensionId.reps,
+          ]),
+        ),
+      );
+      final workoutId = await repositories.workoutSessions.create(
+        WorkoutSessionDraft(
+          startedAt: DateTime.utc(2026, 6, 16, 8),
+          timezone: 'UTC',
+        ),
+      );
+      // An agent or an import may write a Set without a load.
+      await repositories.sets.create(
+        LoggedSetDraft(
+          workoutId: workoutId,
+          exerciseId: exerciseId,
+          position: 0,
+          values: LoggedSet.fromValues(const <SetDimensionValue>[
+            SetDimensionValue(
+              dimension: DimensionId.reps,
+              entered: '8',
+              unit: TrainingUnit.repetition,
+            ),
+          ]),
+          isCompleted: true,
+        ),
+      );
+
+      final semantics = tester.ensureSemantics();
+      await _pumpOverview(tester, repositories, exerciseId);
+      await _waitForFinder(tester, find.text('\u2013 kg x 8'));
+
+      expect(find.text('\u2013 kg x 8'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Logged set no load yet kg x 8')),
+        findsOneWidget,
+      );
+      semantics.dispose();
       await _disposeWidgetTree(tester);
     });
 
@@ -434,6 +482,8 @@ Future<void> _pumpOverview(
       ],
       child: MaterialApp(
         theme: theme ?? AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: ExerciseOverviewScreen(exerciseId: exerciseId),
       ),
     ),

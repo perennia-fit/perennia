@@ -279,7 +279,13 @@ void main() {
       template.exercises.map((exercise) => exercise.exerciseId),
       [fixture.deadliftId, fixture.legPressId],
     );
-    expect(template.exercises.first.prescriptions.single.repeat, 4);
+    // Four Deadlift sets: three planned from memory (130 kg) and the extra
+    // one at 140 kg, so the capture may split them into two Prescriptions.
+    expect(
+      template.exercises.first.prescriptions
+          .fold<int>(0, (sets, prescription) => sets + prescription.repeat),
+      4,
+    );
 
     expect(find.text('Update saved workout'), findsNothing);
     expect(tester.widget<OutlinedButton>(row).onPressed, isNull);

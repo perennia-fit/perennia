@@ -27214,7 +27214,7 @@
           "Agent Writes"
         ],
         "summary": "Materialize a Workout Template into a new Workout.",
-        "description": "Creates one new Workout, unrolls its Prescriptions into capped Logged Sets, resolves copyPrevious from completed exercise history (zero-values when never performed), and records exactly one Template Link. Optional Routine/slot provenance advances a derived rotating Cadence through the Link, never through stored cursor state. The whole mutation is one atomic Activity Log batch, idempotent by key, agent-provenanced, and followed by a best-effort sync nudge.",
+        "description": "Creates one new Workout, unrolls its Prescriptions into capped Logged Sets, and records exactly one Template Link. Each Planned Set's load comes from the exercise's Last Session, set by set; empty when it was never performed. Optional Routine/slot provenance advances a derived rotating Cadence through the Link, never through stored cursor state. The whole mutation is one atomic Activity Log batch, idempotent by key, agent-provenanced, and followed by a best-effort sync nudge.",
         "security": [
           {
             "bearerAuth": []

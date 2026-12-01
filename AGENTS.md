@@ -103,8 +103,9 @@ reference for screen layout and flow. Adopt the *ergonomics*; restyle per DESIGN
 - **Library root** — reusable plans and catalogues grouped by authored domain;
   Routines live under Training, and Protocols and Compounds under Protocols.
 - **Training Screen** — per-exercise set entry, three tabs: **Track | History |
-  Graph**. Track = large value fields with ± stepper buttons, prefilled from the
-  previous session or the plan; one pinned **Log set** button that becomes
+  Graph**. Track = large value fields with ± stepper buttons, prefilled with the
+  plan's targets and, set by set, the Last Session's values: load always, and
+  every dimension the plan gives no target; one pinned **Log set** button that becomes
   **Update/Delete/Not done** when a performed set is selected, with the rest strip
   above it; set list below in performed, current, and planned row states, with
   per-set comments and a trophy marker on PRs. App bar gives records and exercise

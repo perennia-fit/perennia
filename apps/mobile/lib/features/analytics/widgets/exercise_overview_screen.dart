@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/repositories/training_repositories.dart';
 import '../../../domain/analytics/exercise_analytics.dart';
 import '../../../domain/training/training_dimensions.dart';
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme.dart';
+import '../../settings/repositories/settings_repository.dart';
 import '../models/exercise_progress_graphs.dart';
 import '../repositories/exercise_analytics_repository.dart';
 import '../repositories/exercise_overview_repository.dart';
@@ -38,6 +40,10 @@ class ExerciseOverviewScreen extends ConsumerWidget {
     final overview = ref.watch(exerciseOverviewControllerProvider(exerciseId));
     final analytics =
         ref.watch(exerciseAnalyticsControllerProvider(exerciseId));
+    final noLoadUnit =
+        (ref.watch(settingsControllerProvider).value?.unitSystem ??
+                UnitSystem.metric)
+            .loadUnit;
 
     return overview.when(
       data: (model) {
@@ -70,6 +76,7 @@ class ExerciseOverviewScreen extends ConsumerWidget {
                   _HistoryTab(
                     model: model,
                     analytics: analyticsResult,
+                    noLoadUnit: noLoadUnit,
                   ),
                   _RecordsTab(
                     model: model,
@@ -122,10 +129,14 @@ class _HistoryTab extends StatelessWidget {
   const _HistoryTab({
     required this.model,
     required this.analytics,
+    required this.noLoadUnit,
   });
 
   final ExerciseOverviewModel model;
   final ExerciseAnalyticsResult? analytics;
+
+  /// The user's weight unit, shown after the dash of a Set with no load.
+  final TrainingUnit noLoadUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +166,7 @@ class _HistoryTab extends StatelessWidget {
           for (final group in model.groups) ...[
             _WorkoutHistoryGroup(
               exercise: model.exercise,
+              noLoadUnit: noLoadUnit,
               group: group,
               prBySetId: prBySetId,
             ),
@@ -246,11 +258,13 @@ class _ExerciseMeta extends StatelessWidget {
 class _WorkoutHistoryGroup extends StatelessWidget {
   const _WorkoutHistoryGroup({
     required this.exercise,
+    required this.noLoadUnit,
     required this.group,
     required this.prBySetId,
   });
 
   final ExerciseRecord exercise;
+  final TrainingUnit noLoadUnit;
   final ExerciseOverviewWorkoutGroup group;
   final Map<String, AnalyticsRecord> prBySetId;
 
@@ -278,6 +292,7 @@ class _WorkoutHistoryGroup extends StatelessWidget {
           for (final set in group.sets)
             _HistorySetRow(
               exercise: exercise,
+              noLoadUnit: noLoadUnit,
               set: set,
               pr: prBySetId[set.id],
             ),
@@ -290,23 +305,38 @@ class _WorkoutHistoryGroup extends StatelessWidget {
 class _HistorySetRow extends StatelessWidget {
   const _HistorySetRow({
     required this.exercise,
+    required this.noLoadUnit,
     required this.set,
     required this.pr,
   });
 
   final ExerciseRecord exercise;
+  final TrainingUnit noLoadUnit;
   final LoggedSetRecord set;
   final AnalyticsRecord? pr;
 
   @override
   Widget build(BuildContext context) {
     final pr = this.pr;
+    final l10n = context.l10n;
+    final shown = _formatSet(
+      set,
+      exercise,
+      noLoadText: l10n.trainingNoLoadPlaceholder,
+      noLoadUnit: noLoadUnit,
+    );
+    // The dash of a Set with no load is read as "no load yet".
+    final spoken = _formatSet(
+      set,
+      exercise,
+      noLoadText: l10n.trainingNoLoadYet,
+      noLoadUnit: noLoadUnit,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimens.dense),
       child: Semantics(
-        label: pr == null
-            ? 'Logged set ${_formatSet(set, exercise)}'
-            : 'Personal record set ${_formatSet(set, exercise)}',
+        label:
+            pr == null ? 'Logged set $spoken' : 'Personal record set $spoken',
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -314,8 +344,7 @@ class _HistorySetRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_formatSet(set, exercise),
-                      style: context.textStyles.body),
+                  Text(shown, style: context.textStyles.body),
                   if (set.comment != null && set.comment!.isNotEmpty)
                     Text(
                       set.comment!,
@@ -771,11 +800,24 @@ String _setCountLabel(int count) {
   return count == 1 ? '1 set' : '$count sets';
 }
 
-String _formatSet(LoggedSetRecord set, ExerciseRecord exercise) {
+/// A history row's values. On an exercise whose type has a load, a Set with
+/// no load shows [noLoadText] and the user's weight unit [noLoadUnit] in its
+/// place, as in "– kg x 8" (docs/designs/exercise-memory.md, item 9).
+String _formatSet(
+  LoggedSetRecord set,
+  ExerciseRecord exercise, {
+  required String noLoadText,
+  required TrainingUnit noLoadUnit,
+}) {
   final load = set.values.load;
   final reps = set.values.reps;
-  if (load != null && reps != null) {
-    return '${load.entered} ${_unitShortLabel(load.unit)} x ${reps.entered}';
+  final noLoad = showsNoLoad(set.values, exercise.type);
+  final noLoadLabel = noLoadSegment(noLoadText, _unitShortLabel(noLoadUnit));
+  if ((load != null || noLoad) && reps != null) {
+    final loadText = load == null
+        ? noLoadLabel
+        : '${load.entered} ${_unitShortLabel(load.unit)}';
+    return '$loadText x ${reps.entered}';
   }
 
   final segments = <String>[];
@@ -783,6 +825,8 @@ String _formatSet(LoggedSetRecord set, ExerciseRecord exercise) {
     final value = set.values.valueFor(dimension);
     if (value != null) {
       segments.add('${value.entered} ${_unitShortLabel(value.unit)}');
+    } else if (dimension == DimensionId.load) {
+      segments.add(noLoadLabel);
     }
   }
   return segments.isEmpty ? 'Completed set' : segments.join(' - ');

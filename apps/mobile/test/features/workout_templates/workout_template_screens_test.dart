@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
 import 'package:perennia/features/template_materialize/repositories/template_materialize_feature_repository.dart';
 import 'package:perennia/features/workout_templates/repositories/workout_template_feature_repository.dart';
+import 'package:perennia/features/workout_templates/widgets/prescription_summary.dart';
 import 'package:perennia/features/workout_templates/widgets/workout_template_editor_screen.dart';
 import 'package:perennia/features/workout_templates/widgets/workout_template_list_screen.dart';
 import 'package:perennia/features/workout_templates/widgets/template_group_editor_sheet.dart';
@@ -300,7 +301,7 @@ void main() {
   });
 
   testWidgets(
-      'Prescription sheet adapts dimensions and saves fixed plan values',
+      'Prescription sheet offers no load field and saves the reps target',
       (tester) async {
     await _setLargePhone(tester);
     PrescriptionInput? saved;
@@ -320,14 +321,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // A Workout Template never holds a load: it comes from Exercise Memory.
     expect(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
           DimensionId.load,
         ),
       ),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('Load'), findsNothing);
     expect(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
@@ -345,14 +348,6 @@ void main() {
       findsNothing,
     );
 
-    await tester.enterText(
-      find.byKey(
-        WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
-          DimensionId.load,
-        ),
-      ),
-      '100',
-    );
     await tester.enterText(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
@@ -377,8 +372,40 @@ void main() {
     expect(saved?.mode, TemplatePrescriptionMode.fixed);
     expect(saved?.repeat, 3);
     expect(saved?.restAfter, const Duration(seconds: 120));
-    expect(saved?.values.load?.entered, '100');
+    expect(saved?.values.load, isNull);
     expect(saved?.values.reps?.entered, '5');
+  });
+
+  testWidgets('a fixed Prescription with no targets saves sets only',
+      (tester) async {
+    await _setLargePhone(tester);
+    PrescriptionInput? saved;
+    final exercise = _detail().exercises.first;
+    await tester.pumpWidget(
+      _testApp(
+        repository: _repository(),
+        home: Scaffold(
+          body: PrescriptionEditorSheet(
+            exercise: exercise,
+            onSave: (input) async => saved = input,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(WorkoutTemplateEditorScreen.prescriptionRepeatFieldKey),
+      '3',
+    );
+    await tester.tap(
+      find.byKey(WorkoutTemplateEditorScreen.savePrescriptionButtonKey),
+    );
+    await tester.pumpAndSettle();
+
+    expect(saved?.mode, TemplatePrescriptionMode.fixed);
+    expect(saved?.repeat, 3);
+    expect(saved?.values.dimensionIds, isEmpty);
   });
 
   testWidgets('Prescription sheet saves copy-previous without fixed values',
@@ -408,14 +435,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    for (final dimension in DimensionId.values) {
+      expect(
+        find.byKey(
+          WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(dimension),
+        ),
+        findsNothing,
+      );
+    }
+    expect(
+      find.byKey(WorkoutTemplateEditorScreen.prescriptionCopyPreviousHelperKey),
+      findsOneWidget,
+    );
+    expect(find.text('Every value from last time'), findsOneWidget);
+
+    // The mode toggle only shows or hides the target fields.
+    await tester.tap(find.text('Fixed values'));
+    await tester.pumpAndSettle();
+    expect(find.text('Every value from last time'), findsNothing);
     expect(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
-          DimensionId.load,
+          DimensionId.reps,
         ),
       ),
-      findsNothing,
+      findsOneWidget,
     );
+    await tester.tap(find.text('Copy previous'));
+    await tester.pumpAndSettle();
+    expect(find.text('Every value from last time'), findsOneWidget);
+
     await tester.enterText(
       find.byKey(WorkoutTemplateEditorScreen.prescriptionRepeatFieldKey),
       '4',
@@ -453,18 +502,10 @@ void main() {
     await tester.enterText(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
-          DimensionId.load,
-        ),
-      ),
-      '-1',
-    );
-    await tester.enterText(
-      find.byKey(
-        WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
           DimensionId.reps,
         ),
       ),
-      '5',
+      '-1',
     );
     await tester.tap(
       find.byKey(WorkoutTemplateEditorScreen.savePrescriptionButtonKey),
@@ -497,14 +538,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(
-        WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
-          DimensionId.load,
-        ),
-      ),
-      '60',
-    );
     await tester.enterText(
       find.byKey(
         WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
@@ -676,6 +709,179 @@ void main() {
 
     expect(saved?.values.distance?.entered, '5');
     expect(saved?.values.distance?.unit, TrainingUnit.mile);
+  });
+
+  testWidgets('Prescription sheet and editor fit at 2.0 text scale',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final exercise = _detail().exercises.first;
+    await tester.pumpWidget(
+      _testApp(
+        repository: _repository(),
+        textScaler: const TextScaler.linear(2),
+        home: Scaffold(
+          body: PrescriptionEditorSheet(
+            exercise: exercise,
+            prescription: exercise.prescriptions.first,
+            onSave: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(
+        WorkoutTemplateEditorScreen.prescriptionDimensionFieldKey(
+          DimensionId.load,
+        ),
+      ),
+      findsNothing,
+    );
+    final saveButton =
+        find.byKey(WorkoutTemplateEditorScreen.savePrescriptionButtonKey);
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(saveButton).height, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Copy previous'));
+    await tester.pumpAndSettle();
+    expect(find.text('Every value from last time'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      _testApp(
+        repository: _repository(),
+        textScaler: const TextScaler.linear(2),
+        home: const WorkoutTemplateEditorScreen(templateId: _templateId),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final summary = find.text('3 × 5 reps, Rest after 120 sec');
+    await tester.scrollUntilVisible(
+      summary,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(summary, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Prescription summary never shows load', (tester) async {
+    final lines = <String>[];
+    TemplateExerciseDetail exercise(List<DimensionId> dimensions) =>
+        TemplateExerciseDetail(
+          id: 'entry',
+          exerciseId: 'exercise',
+          name: 'Exercise',
+          type: ExerciseType(dimensions),
+          defaultLoadUnit: TrainingUnit.kilogram,
+          loadMode: ExerciseLoadMode.added,
+          prescriptions: const <PrescriptionDetail>[],
+        );
+    PrescriptionDetail fixed(
+      List<SetDimensionValue> values, {
+      TemplatePrescriptionMode mode = TemplatePrescriptionMode.fixed,
+      Duration? restAfter,
+    }) =>
+        PrescriptionDetail(
+          id: 'p',
+          mode: mode,
+          values: LoggedSet.fromValues(values),
+          repeat: 3,
+          restAfter: restAfter,
+        );
+    const load = SetDimensionValue(
+      dimension: DimensionId.load,
+      entered: '100',
+      unit: TrainingUnit.kilogram,
+    );
+    const reps = SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: '8',
+      unit: TrainingUnit.repetition,
+    );
+    const duration = SetDimensionValue(
+      dimension: DimensionId.duration,
+      entered: '60',
+      unit: TrainingUnit.second,
+    );
+    const distance = SetDimensionValue(
+      dimension: DimensionId.distance,
+      entered: '1',
+      unit: TrainingUnit.kilometer,
+    );
+    await tester.pumpWidget(
+      _testApp(
+        repository: _repository(),
+        home: Builder(
+          builder: (context) {
+            lines
+              ..clear()
+              ..addAll(<String>[
+                // A load stored on an old row is ignored.
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.load, DimensionId.reps]),
+                  fixed(const [load, reps]),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.duration]),
+                  fixed(const [duration]),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.distance]),
+                  fixed(const [distance]),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.reps, DimensionId.duration]),
+                  fixed(const [reps, duration]),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.load, DimensionId.reps]),
+                  fixed(const [load]),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.load, DimensionId.reps]),
+                  fixed(
+                    const [reps],
+                    restAfter: const Duration(seconds: 90),
+                  ),
+                ),
+                prescriptionSummary(
+                  context,
+                  exercise(const [DimensionId.load, DimensionId.reps]),
+                  fixed(
+                    const [],
+                    mode: TemplatePrescriptionMode.copyPrevious,
+                  ),
+                ),
+              ]);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    expect(lines, <String>[
+      '3 × 8 reps',
+      '3 × 60 sec',
+      '3 × 1 km',
+      '3 × 8 reps · 60 sec',
+      '3 sets',
+      '3 × 8 reps, Rest after 90 sec',
+      '3 sets · Copy previous values',
+    ]);
   });
 
   testWidgets('exercise notes remain scrollable with keyboard and large text',
@@ -1055,11 +1261,12 @@ void main() {
 class _RecordingTemplateMaterializeFeatureRepository
     implements TemplateMaterializeFeatureRepository {
   final List<
-      ({
-        String workoutTemplateId,
-        String? routineId,
-        int? slot,
-      })> calls = <({String workoutTemplateId, String? routineId, int? slot})>[];
+          ({
+            String workoutTemplateId,
+            String? routineId,
+            int? slot,
+          })> calls =
+      <({String workoutTemplateId, String? routineId, int? slot})>[];
   final Completer<String> _completer = Completer<String>();
 
   @override

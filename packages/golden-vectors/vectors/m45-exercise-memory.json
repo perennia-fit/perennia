@@ -1,0 +1,5123 @@
+{
+  "name": "m45-exercise-memory",
+  "domain": "exercise-memory",
+  "schemaVersion": 1,
+  "schema": "m45-exercise-memory.schema.json",
+  "cases": [
+    {
+      "name": "template-tier-beats-newer-workout-from-another-template",
+      "note": "CUJs 1 and 2: Monday's Push A is the Last Session for today's Push A, though Wednesday's Push B is newer. Loads from Monday set by set, reps from the target.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-3",
+            "workoutId": "w-wed",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "exercise-tier-when-the-template-never-had-the-exercise",
+      "note": "The current Template has no earlier Workout with the exercise, so the latest eligible Workout of any Template wins.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          },
+          {
+            "id": "w-old-push-a",
+            "startedAt": "2026-11-01T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "87.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 2,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-wed",
+          "sets": [
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "87.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "87.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "exercise-tier-without-a-template-link",
+      "note": "CUJ 6: a Workout with no Template Link takes the exercise's latest earlier Workout, whatever its Template Link. No target, so load and reps both come from memory.",
+      "input": {
+        "current": {
+          "id": "w-today",
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-kettlebell-swing",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-two-weeks-ago",
+            "startedAt": "2026-11-17T07:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-three-weeks-ago",
+            "startedAt": "2026-11-10T07:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-two-weeks-ago-1",
+            "workoutId": "w-two-weeks-ago",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "24",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-two-weeks-ago-2",
+            "workoutId": "w-two-weeks-ago",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "24",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-three-weeks-ago-1",
+            "workoutId": "w-three-weeks-ago",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 1,
+            "restAfterSeconds": null
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-two-weeks-ago",
+          "sets": [
+            {
+              "load": {
+                "entered": "24",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "24",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "24",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "15",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "falls-back-past-a-template-workout-whose-sets-were-all-not-done-to-an-older-one",
+      "note": "The newest Push A Workout planned the exercise but every Set was Not done, so it is not eligible; the older Push A Workout is the Last Session.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-push-a-latest",
+            "startedAt": "2026-11-27T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-latest-1",
+            "workoutId": "w-push-a-latest",
+            "position": 0,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "82.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-latest-2",
+            "workoutId": "w-push-a-latest",
+            "position": 1,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "82.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-3",
+            "workoutId": "w-wed",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "falls-back-past-a-template-workout-whose-sets-were-all-not-done-to-the-exercise-tier",
+      "note": "The only Push A Workout with the exercise has no completed Set, so the Template tier finds nothing and the exercise tier picks Wednesday's Push B.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-push-a-latest",
+            "startedAt": "2026-11-27T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-latest-1",
+            "workoutId": "w-push-a-latest",
+            "position": 0,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "82.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-3",
+            "workoutId": "w-wed",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-wed",
+          "sets": [
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-deleted-workout-is-ignored",
+      "note": "The newest Push A Workout is deleted, so Monday's is the Last Session.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-deleted",
+            "startedAt": "2026-11-28T17:00:00.000Z",
+            "deleted": true,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-deleted-1",
+            "workoutId": "w-deleted",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-deleted-2",
+            "workoutId": "w-deleted",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-deleted-template-link-is-ignored",
+      "note": "w-unlinked was materialized from Push A but its Template Link is deleted, so it carries no workoutTemplateId: the Template tier finds nothing and the exercise tier picks it as the latest Workout.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-unlinked",
+            "startedAt": "2026-11-28T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-unlinked-1",
+            "workoutId": "w-unlinked",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-unlinked-2",
+            "workoutId": "w-unlinked",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-3",
+            "workoutId": "w-wed",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 2,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-unlinked",
+          "sets": [
+            {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "the-current-workout-is-excluded",
+      "note": "The current Workout's own completed Sets are never its memory, even when its id is the only thing that excludes them.",
+      "input": {
+        "current": {
+          "id": "w-today",
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-today",
+            "startedAt": "2026-12-01T16:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-today-1",
+            "workoutId": "w-today",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-today-2",
+            "workoutId": "w-today",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-later-workout-is-excluded",
+      "note": "A Workout that started after the current one (here, editing a backdated Workout) is never its memory.",
+      "input": {
+        "current": {
+          "id": "w-wed-push-a",
+          "startedAt": "2026-11-25T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-later",
+            "startedAt": "2026-12-01T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-later-1",
+            "workoutId": "w-later",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "incomplete-and-deleted-sets-are-ignored",
+      "note": "Only completed Sets that are not deleted are remembered. A Workout whose only Sets are deleted or incomplete is not eligible.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-only-deleted",
+            "startedAt": "2026-11-29T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-gone-1",
+            "workoutId": "w-only-deleted",
+            "position": 0,
+            "deleted": true,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-gone-2",
+            "workoutId": "w-only-deleted",
+            "position": 1,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": true,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "120",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "60",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-4",
+            "workoutId": "w-mon",
+            "position": 3,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-set-with-other-dimensions-is-skipped",
+      "note": "Sets logged under an older Exercise Type (reps only, or load, reps and duration) do not qualify, so the older Workout with matching dimensions is the Last Session.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-reps-only",
+            "startedAt": "2026-11-29T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-extra-duration",
+            "startedAt": "2026-11-28T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-reps-only-1",
+            "workoutId": "w-reps-only",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "reps": {
+                "entered": "12",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-extra-duration-1",
+            "workoutId": "w-extra-duration",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              },
+              "duration": {
+                "entered": "40",
+                "unit": "second"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-set-missing-its-load-is-skipped-so-memory-falls-back",
+      "note": "An agent wrote completed Sets without a load on a load-and-reps exercise. They do not qualify, so memory falls back to Monday.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-no-load",
+            "startedAt": "2026-11-29T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-no-load-1",
+            "workoutId": "w-no-load",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-no-load-2",
+            "workoutId": "w-no-load",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-started-at-tie-goes-to-the-greater-workout-id-by-code-unit",
+      "note": "Both Workouts started at the same instant. By code unit 'a' (97) is greater than 'Z' (90), so w-a wins; a locale-aware comparison would pick w-Z.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-Z",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          },
+          {
+            "id": "w-a",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-Z-1",
+            "workoutId": "w-Z",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "60",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-a-1",
+            "workoutId": "w-a",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "65",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 1,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-a",
+          "sets": [
+            {
+              "load": {
+                "entered": "65",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "65",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "timestamps-are-truncated-to-whole-seconds",
+      "note": "w-same-second started in the current Workout's second, so it is not strictly earlier. w-a-later-ms and w-b-earlier-ms share a second once truncated, so the greater id (w-b-earlier-ms) wins, not the later millisecond.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.900Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-same-second",
+            "startedAt": "2026-12-01T17:00:00.100Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          },
+          {
+            "id": "w-b-earlier-ms",
+            "startedAt": "2026-11-30T09:00:00.200Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          },
+          {
+            "id": "w-a-later-ms",
+            "startedAt": "2026-11-30T09:00:00.700Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-same-second-1",
+            "workoutId": "w-same-second",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-b-earlier-ms-1",
+            "workoutId": "w-b-earlier-ms",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "62.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-a-later-ms-1",
+            "workoutId": "w-a-later-ms",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "60",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 1,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-b-earlier-ms",
+          "sets": [
+            {
+              "load": {
+                "entered": "62.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "62.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "more-planned-sets-than-remembered-take-the-last-one",
+      "note": "CUJ 3: four planned sets after three Performed Sets. Set 4 takes Monday's last load.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 4,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "fewer-planned-sets-than-remembered",
+      "note": "CUJ 4: two planned sets after three Performed Sets. Monday's third Set adds nothing.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 2,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "the-not-done-shift",
+      "note": "Technical Plan worked example, row 1: a Not done Set leaves no gap, so ordinal 3 takes 70 kg x 10.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": false,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-4",
+            "workoutId": "w-mon",
+            "position": 3,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 4,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "one-remembered-set-fills-every-ordinal",
+      "note": "Technical Plan worked example, row 2: one Last Session Set pairs with every ordinal.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 4,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-load-in-lb-stays-in-lb-with-its-entered-text",
+      "note": "Memory values keep their stored unit and entered text, unconverted.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "185",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "185.50",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "185",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "185.50",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "185",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "185.50",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "185.50",
+                "unit": "pound"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "absent-load-with-no-history",
+      "note": "CUJ 5: no history, so the load is absent (never 0 kg) and reps come from the target.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [],
+        "sets": [],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "none",
+          "sourceWorkoutId": null,
+          "sets": []
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-target-and-no-history-gives-placeholders",
+      "note": "An untargeted block with no memory: no load, and reps \"0\".",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [],
+        "sets": [],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 2,
+            "restAfterSeconds": null
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "none",
+          "sourceWorkoutId": null,
+          "sets": []
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "reps": {
+                "entered": "0",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": null
+          },
+          {
+            "values": {
+              "reps": {
+                "entered": "0",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-targets-take-every-dimension-from-memory",
+      "note": "The same history as the Template-tier case, but an untargeted block (copy-previous): reps come from memory too, set by set.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          },
+          {
+            "id": "w-wed",
+            "startedAt": "2026-11-25T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-b"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-1",
+            "workoutId": "w-wed",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-2",
+            "workoutId": "w-wed",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-wed-3",
+            "workoutId": "w-wed",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-blocks-with-mixed-targets",
+      "note": "Ordinals run across blocks: the targeted block takes ordinals 1-2, the untargeted one 3-4. Each keeps its own rest.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-4",
+            "workoutId": "w-mon",
+            "position": 3,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "reps": {
+                "entered": "6",
+                "unit": "repetition"
+              }
+            },
+            "repeat": 2,
+            "restAfterSeconds": 180
+          },
+          {
+            "targets": null,
+            "repeat": 2,
+            "restAfterSeconds": 90
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "6",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 180
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "100",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "6",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 180
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 90
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 90
+          }
+        ]
+      }
+    },
+    {
+      "name": "first-ordinal-after-existing-sets",
+      "note": "Planned Sets created after two existing ones start at ordinal 3.",
+      "input": {
+        "current": {
+          "id": "w-today",
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 2,
+            "restAfterSeconds": 60
+          }
+        ],
+        "firstOrdinal": 3
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "8",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "75",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "7",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          }
+        ]
+      }
+    },
+    {
+      "name": "reps-only-exercise",
+      "note": "A reps-only exercise with no target takes reps from memory set by set.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-pull-up",
+          "dimensions": [
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "reps": {
+                "entered": "12",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 3,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "reps": {
+                "entered": "12",
+                "unit": "repetition"
+              }
+            },
+            {
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "reps": {
+                "entered": "12",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "duration-exercise-with-a-target-and-memory",
+      "note": "A duration target wins; with no target the remembered duration is used.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-plank",
+          "dimensions": [
+            "duration"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "duration": {
+                "entered": "75",
+                "unit": "second"
+              }
+            }
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "duration": {
+                "entered": "50",
+                "unit": "second"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "duration": {
+                "entered": "60",
+                "unit": "second"
+              }
+            },
+            "repeat": 1,
+            "restAfterSeconds": 60
+          },
+          {
+            "targets": null,
+            "repeat": 1,
+            "restAfterSeconds": 60
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "duration": {
+                "entered": "75",
+                "unit": "second"
+              }
+            },
+            {
+              "duration": {
+                "entered": "50",
+                "unit": "second"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "duration": {
+                "entered": "60",
+                "unit": "second"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "duration": {
+                "entered": "50",
+                "unit": "second"
+              }
+            },
+            "restAfterSeconds": 60
+          }
+        ]
+      }
+    },
+    {
+      "name": "duration-exercise-with-no-history",
+      "note": "Placeholder duration is \"0\" seconds.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-plank",
+          "dimensions": [
+            "duration"
+          ]
+        },
+        "workouts": [],
+        "sets": [],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 2,
+            "restAfterSeconds": 60
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "none",
+          "sourceWorkoutId": null,
+          "sets": []
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "duration": {
+                "entered": "0",
+                "unit": "second"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "duration": {
+                "entered": "0",
+                "unit": "second"
+              }
+            },
+            "restAfterSeconds": 60
+          }
+        ]
+      }
+    },
+    {
+      "name": "distance-and-duration-exercise-keeps-miles",
+      "note": "A distance target fills distance; duration and the remembered mile unit come from memory where there is no target.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-run",
+          "dimensions": [
+            "duration",
+            "distance"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "distance": {
+                "entered": "3.1",
+                "unit": "mile"
+              },
+              "duration": {
+                "entered": "1620",
+                "unit": "second"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": {
+              "distance": {
+                "entered": "5",
+                "unit": "kilometer"
+              }
+            },
+            "repeat": 1,
+            "restAfterSeconds": null
+          },
+          {
+            "targets": null,
+            "repeat": 1,
+            "restAfterSeconds": null
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "distance": {
+                "entered": "3.1",
+                "unit": "mile"
+              },
+              "duration": {
+                "entered": "1620",
+                "unit": "second"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "duration": {
+                "entered": "1620",
+                "unit": "second"
+              },
+              "distance": {
+                "entered": "5",
+                "unit": "kilometer"
+              }
+            },
+            "restAfterSeconds": null
+          },
+          {
+            "values": {
+              "duration": {
+                "entered": "1620",
+                "unit": "second"
+              },
+              "distance": {
+                "entered": "3.1",
+                "unit": "mile"
+              }
+            },
+            "restAfterSeconds": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "distance-exercise-with-no-history",
+      "note": "Placeholder distance is \"0\" kilometers and duration \"0\" seconds.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-run",
+          "dimensions": [
+            "duration",
+            "distance"
+          ]
+        },
+        "workouts": [],
+        "sets": [],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 1,
+            "restAfterSeconds": null
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "none",
+          "sourceWorkoutId": null,
+          "sets": []
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "duration": {
+                "entered": "0",
+                "unit": "second"
+              },
+              "distance": {
+                "entered": "0",
+                "unit": "kilometer"
+              }
+            },
+            "restAfterSeconds": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "completion-only-exercise",
+      "note": "A completion-only exercise remembers completed Sets with no dimensions and plans Sets with no values.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-mobility-flow",
+          "dimensions": []
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {}
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {}
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 3,
+            "restAfterSeconds": 30
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {},
+            {}
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {},
+            "restAfterSeconds": 30
+          },
+          {
+            "values": {},
+            "restAfterSeconds": 30
+          },
+          {
+            "values": {},
+            "restAfterSeconds": 30
+          }
+        ]
+      }
+    },
+    {
+      "name": "position-ties-are-ordered-by-id-by-code-unit",
+      "note": "Agent-written Sets share position 0. By code unit 's-C' < 's-a' < 's-b', then position 1.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": null
+        },
+        "exercise": {
+          "id": "exercise-bench",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": null
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-b",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-0",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-a",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          },
+          {
+            "id": "s-C",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 4,
+            "restAfterSeconds": 120
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "exercise",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "90",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "80",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "85",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "70",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "5",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 120
+          }
+        ]
+      }
+    },
+    {
+      "name": "unilateral-sets-pair-without-regard-to-side",
+      "note": "Planned Sets carry no side: a left and right pair are two ordinals, in plan order. The input's side is ignored.",
+      "input": {
+        "current": {
+          "id": null,
+          "startedAt": "2026-12-01T17:00:00.000Z",
+          "workoutTemplateId": "template-push-a"
+        },
+        "exercise": {
+          "id": "exercise-single-arm-row",
+          "dimensions": [
+            "load",
+            "reps"
+          ]
+        },
+        "workouts": [
+          {
+            "id": "w-mon",
+            "startedAt": "2026-11-23T17:00:00.000Z",
+            "deleted": false,
+            "workoutTemplateId": "template-push-a"
+          }
+        ],
+        "sets": [
+          {
+            "id": "s-mon-1",
+            "workoutId": "w-mon",
+            "position": 0,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "side": "left"
+          },
+          {
+            "id": "s-mon-2",
+            "workoutId": "w-mon",
+            "position": 1,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "side": "right"
+          },
+          {
+            "id": "s-mon-3",
+            "workoutId": "w-mon",
+            "position": 2,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "side": "left"
+          },
+          {
+            "id": "s-mon-4",
+            "workoutId": "w-mon",
+            "position": 3,
+            "deleted": false,
+            "completed": true,
+            "values": {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "9",
+                "unit": "repetition"
+              }
+            },
+            "side": "right"
+          }
+        ],
+        "blocks": [
+          {
+            "targets": null,
+            "repeat": 4,
+            "restAfterSeconds": 60
+          }
+        ],
+        "firstOrdinal": 1
+      },
+      "expected": {
+        "rememberedSets": {
+          "tier": "template",
+          "sourceWorkoutId": "w-mon",
+          "sets": [
+            {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "9",
+                "unit": "repetition"
+              }
+            }
+          ]
+        },
+        "plannedSetValues": [
+          {
+            "values": {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "20",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "10",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          },
+          {
+            "values": {
+              "load": {
+                "entered": "17.5",
+                "unit": "kilogram"
+              },
+              "reps": {
+                "entered": "9",
+                "unit": "repetition"
+              }
+            },
+            "restAfterSeconds": 60
+          }
+        ]
+      }
+    }
+  ]
+}

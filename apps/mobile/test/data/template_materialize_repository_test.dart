@@ -1,7 +1,8 @@
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:perennia/data/local/app_database.dart';
 import 'package:perennia/data/repositories/training_repositories.dart';
+import 'package:perennia/domain/training/exercise_memory.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
 
 void main() {
@@ -49,8 +50,8 @@ void main() {
 
     test(
         'materializing a bare Template creates one Workout whose Sets exactly '
-        'reflect fixed Prescriptions (repeat unrolled) and exactly one '
-        'Template Link with no Routine', () async {
+        'reflect fixed Prescriptions (repeat unrolled, stored load ignored) '
+        'and exactly one Template Link with no Routine', () async {
       final exerciseId = await createExercise(name: 'Bench Press');
       final templateId = await repositories.workoutTemplates.create(
         const WorkoutTemplateDraft(name: 'Push A', notes: 'Barbell day'),
@@ -94,7 +95,8 @@ void main() {
       );
       expect(sets, hasLength(3));
       for (final set in sets) {
-        expect(set.values.load?.entered, '100');
+        // A Template never supplies a load: never performed, so none.
+        expect(set.values.load, isNull);
         expect(set.values.reps?.entered, '5');
         expect(set.plannedRestAfter, const Duration(seconds: 120));
       }
@@ -216,8 +218,8 @@ void main() {
     });
 
     test(
-        'copy-previous Prescriptions resolve to zero-values when the '
-        'exercise was never performed', () async {
+        'copy-previous Prescriptions have an absent load and placeholder '
+        'reps when the exercise was never performed', () async {
       final exerciseId = await createExercise(
         name: 'Cable Row',
         defaultLoadUnit: TrainingUnit.pound,
@@ -245,16 +247,369 @@ void main() {
         result.workoutId,
       );
       expect(sets, hasLength(1));
-      expect(sets.single.values.load?.entered, '0');
-      expect(sets.single.values.load?.unit, TrainingUnit.pound);
+      expect(sets.single.values.load, isNull);
       expect(sets.single.values.reps?.entered, '0');
+    });
+
+    group('Exercise Memory', () {
+      LoggedSet loadReps(String load, String reps) {
+        return LoggedSet.fromValues(<SetDimensionValue>[
+          SetDimensionValue(
+            dimension: DimensionId.load,
+            entered: load,
+            unit: TrainingUnit.kilogram,
+          ),
+          SetDimensionValue(
+            dimension: DimensionId.reps,
+            entered: reps,
+            unit: TrainingUnit.repetition,
+          ),
+        ]);
+      }
+
+      /// A past Workout of [exerciseId] with [performed] completed Sets,
+      /// linked to [templateId] when given.
+      Future<String> pastWorkout({
+        required String exerciseId,
+        required DateTime startedAt,
+        required List<LoggedSet> performed,
+        String? templateId,
+      }) async {
+        final workoutId = await repositories.workoutSessions.create(
+          WorkoutSessionDraft(startedAt: startedAt, timezone: 'UTC'),
+        );
+        for (var index = 0; index < performed.length; index += 1) {
+          await repositories.sets.create(
+            LoggedSetDraft(
+              workoutId: workoutId,
+              exerciseId: exerciseId,
+              position: index,
+              values: performed[index],
+              performedAt: startedAt.add(Duration(minutes: index + 1)),
+              isCompleted: true,
+            ),
+          );
+        }
+        if (templateId != null) {
+          await database.into(database.templateLinks).insert(
+                TemplateLinksCompanion.insert(
+                  id: 'link-$workoutId',
+                  workoutId: workoutId,
+                  workoutTemplateId: templateId,
+                  updatedAt: startedAt,
+                ),
+              );
+        }
+        return workoutId;
+      }
+
+      /// Push A: Bench Press as one fixed Prescription of [count] x 8.
+      ///
+      /// The Template repository still requires every dimension of a fixed
+      /// Prescription (the editor change lands separately), so it stores
+      /// [storedLoad]; materialize ignores it either way (CUJ 13).
+      Future<({String exerciseId, String templateId})> pushA({
+        int count = 3,
+        String storedLoad = '60',
+        String? exerciseId,
+      }) async {
+        final benchId = exerciseId ?? await createExercise(name: 'Bench');
+        final templateId = await repositories.workoutTemplates.create(
+          const WorkoutTemplateDraft(name: 'Push A'),
+        );
+        final templateExerciseId = await repositories.workoutTemplates
+            .addExercise(templateId, benchId);
+        await repositories.workoutTemplates.addPrescription(
+          templateExerciseId,
+          PrescriptionDraft(
+            mode: PrescriptionMode.fixed,
+            values: loadReps(storedLoad, '8'),
+            repeat: count,
+          ),
+        );
+        return (exerciseId: benchId, templateId: templateId);
+      }
+
+      Future<List<LoggedSetRecord>> materializeOn(
+        String templateId,
+        DateTime now,
+      ) async {
+        final result = await repositories.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: templateId),
+          now: now,
+        );
+        return repositories.sets.listActiveForWorkout(result.workoutId);
+      }
+
+      List<(String?, String?)> loadsAndReps(List<LoggedSetRecord> sets) {
+        return sets
+            .map((set) => (set.values.load?.entered, set.values.reps?.entered))
+            .toList(growable: false);
+      }
+
+      final monday = DateTime(2026, 11, 23, 17);
+      final wednesday = DateTime(2026, 11, 25, 17);
+      final today = DateTime(2026, 12, 1, 17);
+
+      test(
+          'CUJ 1: loads come from the same-Template Last Session by Set '
+          'Ordinal, reps from the target', () async {
+        final push = await pushA();
+        await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(loadsAndReps(sets), <(String?, String?)>[
+          ('80', '8'),
+          ('80', '8'),
+          ('75', '8'),
+        ]);
+        expect(sets.every((set) => !set.isCompleted), isTrue);
+        expect(
+          sets.every((set) => set.values.load?.unit == TrainingUnit.kilogram),
+          isTrue,
+        );
+      });
+
+      test('CUJ 2: a newer Workout of another Template is ignored', () async {
+        final push = await pushA();
+        await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+        final pushB = await repositories.workoutTemplates.create(
+          const WorkoutTemplateDraft(name: 'Push B'),
+        );
+        await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: wednesday,
+          templateId: pushB,
+          performed: <LoggedSet>[
+            loadReps('90', '5'),
+            loadReps('90', '5'),
+            loadReps('90', '5'),
+          ],
+        );
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(
+          sets.map((set) => set.values.load?.entered),
+          <String>['80', '80', '75'],
+        );
+      });
+
+      test('CUJ 3: a fourth planned Set takes the last remembered load',
+          () async {
+        final push = await pushA(count: 4);
+        await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(
+          sets.map((set) => set.values.load?.entered),
+          <String>['80', '80', '75', '75'],
+        );
+      });
+
+      test('CUJ 4: two planned Sets take the first two remembered loads',
+          () async {
+        final push = await pushA(count: 2);
+        await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(loadsAndReps(sets), <(String?, String?)>[
+          ('80', '8'),
+          ('80', '8'),
+        ]);
+      });
+
+      test(
+          'CUJ 5: never performed leaves the load absent and reps at the '
+          'target', () async {
+        final push = await pushA();
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(loadsAndReps(sets), <(String?, String?)>[
+          (null, '8'),
+          (null, '8'),
+          (null, '8'),
+        ]);
+      });
+
+      test('the new Workout never remembers itself', () async {
+        final push = await pushA();
+        final first = await repositories.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: push.templateId),
+          now: today,
+        );
+        // Complete the new Workout's Sets at the same instant: they are
+        // neither earlier than a second materialize at that instant nor ever
+        // memory for the Workout that holds them.
+        final firstSets = await repositories.sets.listActiveForWorkout(
+          first.workoutId,
+        );
+        for (final set in firstSets) {
+          await (database.update(database.loggedSets)
+                ..where((row) => row.id.equals(set.id)))
+              .write(
+            const LoggedSetsCompanion(
+              isCompleted: Value<bool>(true),
+              loadValue: Value<double?>(70),
+              loadUnit: Value<String?>('kilogram'),
+              loadEntered: Value<String?>('70'),
+            ),
+          );
+        }
+
+        final memory = await repositories.sets.rememberSetsFor(
+          current: MemoryWorkoutRef(
+            id: first.workoutId,
+            startedAt: today.add(const Duration(days: 1)),
+            workoutTemplateId: push.templateId,
+          ),
+          exerciseIds: <String>[push.exerciseId],
+        );
+        expect(memory[push.exerciseId]!.tier, MemoryTier.none);
+
+        final again = await materializeOn(push.templateId, today);
+        expect(again.every((set) => set.values.load == null), isTrue);
+      });
+
+      test(
+          'rememberSetsFor reads past its first batch of Workouts: an older '
+          'same-Template Workout behind many newer ones still wins, and the '
+          'exercise tier skips newer Workouts with no qualifying Set',
+          () async {
+        final push = await pushA();
+        final sameTemplate = await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday.subtract(const Duration(days: 60)),
+          templateId: push.templateId,
+          performed: <LoggedSet>[loadReps('70', '8')],
+        );
+        // More newer Workouts than one batch reads, none of Push A.
+        for (var day = 1; day <= 12; day += 1) {
+          await pastWorkout(
+            exerciseId: push.exerciseId,
+            startedAt: monday.subtract(Duration(days: 60 - day)),
+            performed: <LoggedSet>[loadReps('90', '5')],
+          );
+        }
+        final latestQualifying = await pastWorkout(
+          exerciseId: push.exerciseId,
+          startedAt: monday.subtract(const Duration(days: 40)),
+          performed: <LoggedSet>[loadReps('95', '5')],
+        );
+        // Newer still, but logged without a load: they never qualify.
+        for (var day = 1; day <= 12; day += 1) {
+          await pastWorkout(
+            exerciseId: push.exerciseId,
+            startedAt: monday.subtract(Duration(days: 40 - day)),
+            performed: <LoggedSet>[
+              LoggedSet.fromValues(const <SetDimensionValue>[
+                SetDimensionValue(
+                  dimension: DimensionId.reps,
+                  entered: '5',
+                  unit: TrainingUnit.repetition,
+                ),
+              ]),
+            ],
+          );
+        }
+
+        final byTemplate = await repositories.sets.rememberSetsFor(
+          current: MemoryWorkoutRef(
+            id: null,
+            startedAt: today,
+            workoutTemplateId: push.templateId,
+          ),
+          exerciseIds: <String>[push.exerciseId],
+        );
+        expect(byTemplate[push.exerciseId]!.tier, MemoryTier.template);
+        expect(byTemplate[push.exerciseId]!.sourceWorkoutId, sameTemplate);
+
+        final byExercise = await repositories.sets.rememberSetsFor(
+          current: MemoryWorkoutRef(
+            id: null,
+            startedAt: today,
+            workoutTemplateId: null,
+          ),
+          exerciseIds: <String>[push.exerciseId],
+        );
+        expect(byExercise[push.exerciseId]!.tier, MemoryTier.exercise);
+        expect(
+          byExercise[push.exerciseId]!.sourceWorkoutId,
+          latestQualifying,
+        );
+        expect(
+          byExercise[push.exerciseId]!.sets.single.load?.entered,
+          '95',
+        );
+      });
+
+      test('CUJ 13: a stored Prescription load is ignored', () async {
+        final benchId = await createExercise(name: 'Bench');
+        final push = await pushA(storedLoad: '100', exerciseId: benchId);
+        await pastWorkout(
+          exerciseId: benchId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+
+        final sets = await materializeOn(push.templateId, today);
+
+        expect(
+          sets.map((set) => set.values.load?.entered),
+          <String>['80', '80', '75'],
+        );
+      });
     });
 
     test(
         'copy-previous Prescriptions never resolve from a not-yet-performed '
         'placeholder Set (e.g. left behind by an abandoned materialize) — '
-        'only a genuinely completed Set counts as "last performed"',
-        () async {
+        'only a genuinely completed Set counts as "last performed"', () async {
       final exerciseId = await createExercise(name: 'Front Squat');
 
       final completedWorkoutId = await repositories.workoutSessions.create(
@@ -565,7 +920,8 @@ void main() {
         'a manually assembled Workout (not materialized) has no Template '
         'Link', () async {
       final workoutId = await repositories.workoutSessions.create(
-        WorkoutSessionDraft(startedAt: DateTime(2026, 7, 12, 8), timezone: 'UTC'),
+        WorkoutSessionDraft(
+            startedAt: DateTime(2026, 7, 12, 8), timezone: 'UTC'),
       );
 
       final link = await repositories.templateMaterialize.getByWorkoutId(

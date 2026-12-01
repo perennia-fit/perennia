@@ -37,6 +37,8 @@ class WorkoutTemplateEditorScreen extends ConsumerStatefulWidget {
       Key('workoutTemplateEditor.exerciseNotes.save');
   static const prescriptionModeKey =
       Key('workoutTemplateEditor.prescription.mode');
+  static const prescriptionCopyPreviousHelperKey =
+      Key('workoutTemplateEditor.prescription.copyPreviousHelper');
   static const prescriptionRepeatFieldKey =
       Key('workoutTemplateEditor.prescription.repeat');
   static const prescriptionRestFieldKey =
@@ -1345,7 +1347,7 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
     final prescription = widget.prescription;
     _mode = prescription?.mode ?? TemplatePrescriptionMode.fixed;
     _valueControllers = <DimensionId, TextEditingController>{
-      for (final dimension in widget.exercise.type.dimensions)
+      for (final dimension in _targetDimensions)
         dimension: TextEditingController(
           text: prescription?.values.valueFor(dimension)?.entered ?? '',
         ),
@@ -1357,6 +1359,14 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
       text: prescription?.restAfter?.inSeconds.toString() ?? '',
     );
   }
+
+  /// The dimensions a Prescription may set a target for: the exercise's
+  /// dimensions without load. A Workout Template never holds a load; it comes
+  /// from Exercise Memory when the Template is started
+  /// (docs/designs/exercise-memory.md, item 8).
+  List<DimensionId> get _targetDimensions => widget.exercise.type.dimensions
+      .where((dimension) => dimension != DimensionId.load)
+      .toList(growable: false);
 
   @override
   void dispose() {
@@ -1417,7 +1427,9 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
               const SizedBox(height: AppDimens.base),
               if (_mode == TemplatePrescriptionMode.copyPrevious)
                 Text(
-                  l10n.workoutTemplatePrescriptionCopyPreviousHelp,
+                  l10n.prescriptionCopyPreviousHelper,
+                  key: WorkoutTemplateEditorScreen
+                      .prescriptionCopyPreviousHelperKey,
                   style: context.textStyles.body.copyWith(
                     color: context.colors.textSecondary,
                   ),
@@ -1430,7 +1442,7 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
                   ),
                 )
               else
-                for (final dimension in widget.exercise.type.dimensions) ...[
+                for (final dimension in _targetDimensions) ...[
                   TextField(
                     key: WorkoutTemplateEditorScreen
                         .prescriptionDimensionFieldKey(dimension),
@@ -1577,14 +1589,16 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
         widget.exercise.type.isCompletionOnly) {
       values = LoggedSet.completion();
     } else {
+      // Every target is optional: a dimension left empty is filled from
+      // Exercise Memory at materialize, and no targets plans sets only.
       final dimensionValues = <SetDimensionValue>[];
-      for (final dimension in widget.exercise.type.dimensions) {
+      for (final dimension in _targetDimensions) {
         final entered = _valueControllers[dimension]?.text.trim() ?? '';
+        if (entered.isEmpty) {
+          continue;
+        }
         final numeric = double.tryParse(entered);
-        if (entered.isEmpty ||
-            numeric == null ||
-            !numeric.isFinite ||
-            numeric < 0) {
+        if (numeric == null || !numeric.isFinite || numeric < 0) {
           return null;
         }
         dimensionValues.add(

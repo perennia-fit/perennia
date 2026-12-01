@@ -163,6 +163,29 @@ void main() {
     );
   });
 
+  test('a Set with no load yet shows a dash and the weight unit', () {
+    final summary = workoutShareSummary(
+      workout: workout(),
+      workoutExercises: <WorkoutExerciseRecord>[workoutExercise('bench', 0)],
+      sets: <LoggedSetRecord>[
+        set('bench', 0, <SetDimensionValue>[
+          value(DimensionId.reps, '8', TrainingUnit.repetition),
+        ]),
+      ],
+      exercisesById: <String, ExerciseRecord>{
+        'bench': exercise('bench', 'Bench Press'),
+      },
+    );
+
+    expect(
+      summary,
+      'Workout on 2026-06-16\n'
+      '\n'
+      'Bench Press\n'
+      '- Set 1: \u2013 kg x 8 reps',
+    );
+  });
+
   test('formats duration in whole hours, minutes, or seconds', () {
     String durationLine(Duration? elapsed) {
       final summary = workoutShareSummary(

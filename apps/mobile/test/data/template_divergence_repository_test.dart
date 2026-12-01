@@ -352,7 +352,8 @@ void main() {
       final rowExercise = after.exercises.firstWhere(
         (exercise) => exercise.exerciseId == built.rowId,
       );
-      expect(rowExercise.prescriptions.single.mode, PrescriptionMode.copyPrevious);
+      expect(
+          rowExercise.prescriptions.single.mode, PrescriptionMode.copyPrevious);
     });
 
     test(
@@ -390,10 +391,12 @@ void main() {
             .firstWhere((exercise) => exercise.exerciseId == built.benchId)
             .prescriptions
             .single
-            .values
-            .load
-            ?.entered,
-        '100',
+            .values,
+        before.exercises
+            .firstWhere((exercise) => exercise.exerciseId == built.benchId)
+            .prescriptions
+            .single
+            .values,
         reason: 'the Template itself is untouched until Update is invoked',
       );
     });

@@ -7,9 +7,8 @@ import 'package:perennia/data/local/app_database.dart';
 import 'package:perennia/data/local/uuid_v7.dart';
 import 'package:perennia/data/repositories/training_repositories.dart';
 import 'package:perennia/data/seeds/platform_exercise_seed.dart';
+import 'package:perennia/domain/training/exercise_memory.dart';
 import 'package:perennia/domain/training/plan_logging.dart';
-import 'package:perennia/domain/training/template_materialize.dart'
-    show zeroLoggedSetFor;
 import 'package:perennia/domain/training/training_day.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
 import 'package:perennia/domain/training/training_progress.dart';
@@ -2370,8 +2369,9 @@ void main() {
       expect(reorderLogs.map((entry) => entry.actor), everyElement('tester'));
     });
 
-    test('finds latest performed prior set for exercise before current workout',
-        () async {
+    test(
+        'rememberSetsForWorkout and resolveFirstSetValues read the Last '
+        'Session from real rows', () async {
       final benchId = await repositories.exercises.create(
         ExerciseDraft(
           name: 'Bench Press',
@@ -2464,21 +2464,76 @@ void main() {
         reps: '1',
       );
 
-      final priorSet = await repositories.sets.findLatestPriorForExercise(
-        exerciseId: benchId,
-        beforeWorkoutId: currentWorkoutId,
-        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+      // Exercise tier: no Template Link, so the latest earlier Workout
+      // holding a Performed Set wins. Its incomplete placeholder and the
+      // current Workout's own Set are never remembered.
+      final memory = await repositories.sets.rememberSetsForWorkout(
+        currentWorkoutId,
+        <String>[benchId, rowId],
       );
-      final missingHistory = await repositories.sets.findLatestPriorForExercise(
-        exerciseId: rowId,
-        beforeWorkoutId: oldWorkoutId,
-        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+      expect(memory[benchId]!.tier, MemoryTier.exercise);
+      expect(memory[benchId]!.sourceWorkoutId, newerWorkoutId);
+      expect(
+        memory[benchId]!.sets,
+        <LoggedSet>[_loadRepsValues(load: '85', reps: '3')],
+      );
+      final latestPrior = await repositories.sets.getById(latestPriorId);
+      expect(memory[benchId]!.sets.single, latestPrior!.values);
+      expect(memory[rowId]!.sourceWorkoutId, newerWorkoutId);
+
+      final first = await repositories.sets
+          .resolveFirstSetValues(currentWorkoutId, benchId);
+      expect(first!.values, _loadRepsValues(load: '85', reps: '3'));
+      expect(first.restAfter, isNull);
+
+      // No history: load is absent, reps the "0" placeholder.
+      final missingHistory = await repositories.sets.rememberSetsForWorkout(
+        oldWorkoutId,
+        <String>[rowId],
+      );
+      expect(missingHistory[rowId]!.tier, MemoryTier.none);
+      final noMemory =
+          await repositories.sets.resolveFirstSetValues(oldWorkoutId, rowId);
+      expect(noMemory!.values.load, isNull);
+      expect(noMemory.values.reps?.entered, '0');
+      expect(
+        await repositories.sets
+            .resolveFirstSetValues(currentWorkoutId, 'missing-exercise'),
+        isNull,
       );
 
-      expect(priorSet?.id, latestPriorId);
-      expect(priorSet?.values.load?.entered, '85');
-      expect(priorSet?.values.reps?.entered, '3');
-      expect(missingHistory, isNull);
+      // Template tier: with the current and the oldest Workout linked to the
+      // same Template, that Workout wins over the newer unlinked one, its
+      // Sets in plan order.
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Push A'),
+      );
+      for (final (linkId, linkedWorkoutId) in <(String, String)>[
+        ('link-current', currentWorkoutId),
+        ('link-old', oldWorkoutId),
+      ]) {
+        await database.into(database.templateLinks).insert(
+              TemplateLinksCompanion.insert(
+                id: linkId,
+                workoutId: linkedWorkoutId,
+                workoutTemplateId: templateId,
+                updatedAt: DateTime.utc(2026, 6, 14, 5),
+              ),
+            );
+      }
+      final linked = await repositories.sets.rememberSetsForWorkout(
+        currentWorkoutId,
+        <String>[benchId],
+      );
+      expect(linked[benchId]!.tier, MemoryTier.template);
+      expect(linked[benchId]!.sourceWorkoutId, oldWorkoutId);
+      expect(linked[benchId]!.sets, <LoggedSet>[
+        _loadRepsValues(load: '80', reps: '5'),
+        _loadRepsValues(load: '82.5', reps: '4'),
+      ]);
+      final linkedFirst = await repositories.sets
+          .resolveFirstSetValues(currentWorkoutId, benchId);
+      expect(linkedFirst!.values, _loadRepsValues(load: '80', reps: '5'));
     });
 
     test('multi-row workout logging action shares one batch id', () async {
@@ -5153,8 +5208,9 @@ void main() {
       expect(await orderNames(), <String>['A', 'Old', 'B']);
     });
 
-    test('with no history the new Planned Sets are zero in its own units',
-        () async {
+    test(
+        'with no history the new Planned Sets have no load and zero '
+        'placeholders', () async {
       final oldId = await addExercise('Old');
       final newExerciseId = await exercise(
         'New',
@@ -5173,13 +5229,7 @@ void main() {
       final newSets = await setsOf(newExerciseId);
       expect(newSets, hasLength(2));
       for (final set in newSets) {
-        expect(
-          set.values,
-          zeroLoggedSetFor(
-            dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
-            defaultLoadUnit: TrainingUnit.pound,
-          ),
-        );
+        expect(set.values, _repsOnlyValues('0'));
       }
 
       final newId = (await workoutExercises()).single.id;
@@ -5196,12 +5246,97 @@ void main() {
       for (final set in plankSets) {
         expect(
           set.values,
-          zeroLoggedSetFor(
-            dimensions: const <DimensionId>[DimensionId.duration],
-            defaultLoadUnit: TrainingUnit.kilogram,
+          LoggedSet.fromValues(const <SetDimensionValue>[
+            SetDimensionValue(
+              dimension: DimensionId.duration,
+              entered: '0',
+              unit: TrainingUnit.second,
+            ),
+          ]),
+        );
+      }
+    });
+
+    test(
+        'CUJ 7: the new Planned Sets take the Last Session of the same '
+        'Template, set by set; rests and the group are kept', () async {
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Push A'),
+      );
+      Future<void> linkTo(String linkId, String linkedWorkoutId) {
+        return database.into(database.templateLinks).insert(
+              TemplateLinksCompanion.insert(
+                id: linkId,
+                workoutId: linkedWorkoutId,
+                workoutTemplateId: templateId,
+                updatedAt: startedAt,
+              ),
+            );
+      }
+
+      await linkTo('link-today', workoutId);
+      final benchId = await addExercise('Bench Press', planned: 3);
+      final partnerId = await addExercise('Partner');
+      final groupId = await superset(<String>[benchId, partnerId]);
+      final flyId = await exercise('Cable Fly');
+
+      // The last Push A, a week ago.
+      final pushAId = await repositories.workoutSessions.create(
+        WorkoutSessionDraft(
+          startedAt: startedAt.subtract(const Duration(days: 7)),
+          timezone: 'UTC',
+        ),
+      );
+      await linkTo('link-push-a', pushAId);
+      for (final (position, load) in <(int, String)>[
+        (0, '15'),
+        (1, '15'),
+        (2, '12.5'),
+      ]) {
+        await repositories.sets.create(
+          LoggedSetDraft(
+            workoutId: pushAId,
+            exerciseId: flyId,
+            position: position,
+            values: _loadRepsValues(load: load, reps: '12'),
+            isCompleted: true,
           ),
         );
       }
+      // A later Workout of no Template: the same-Template one still wins.
+      await performedEarlier(flyId, load: '20', reps: '10');
+
+      final benchPlanned = (await setsOf(
+        (await workoutExercises())
+            .firstWhere((row) => row.id == benchId)
+            .exerciseId,
+      ))
+          .where((set) => !set.isCompleted)
+          .toList(growable: false);
+
+      final newId = await repositories.workoutExercises.replace(
+        benchId,
+        flyId,
+        batchId: newBatchId(),
+      );
+
+      final flySets = await setsOf(flyId);
+      expect(flySets.map((set) => set.values), <LoggedSet>[
+        _loadRepsValues(load: '15', reps: '12'),
+        _loadRepsValues(load: '15', reps: '12'),
+        _loadRepsValues(load: '12.5', reps: '12'),
+      ]);
+      expect(flySets.every((set) => !set.isCompleted), isTrue);
+      expect(
+        flySets.map((set) => set.position),
+        benchPlanned.map((set) => set.position),
+      );
+      expect(
+        flySets.map((set) => set.plannedRestAfter),
+        benchPlanned.map((set) => set.plannedRestAfter),
+      );
+      final group = await repositories.exerciseGroups.getById(groupId);
+      expect(group!.workoutExerciseIds, <String>[newId, partnerId]);
     });
 
     test('history with other dimensions is not used', () async {
@@ -5236,7 +5371,7 @@ void main() {
       );
 
       for (final set in await setsOf(newExerciseId)) {
-        expect(set.values, _loadRepsValues(load: '0', reps: '0'));
+        expect(set.values, _repsOnlyValues('0'));
       }
     });
 
@@ -5450,6 +5585,16 @@ Future<String> _createLoadRepsSet(
       isCompleted: isCompleted,
     ),
   );
+}
+
+LoggedSet _repsOnlyValues(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }
 
 LoggedSet _loadRepsValues({

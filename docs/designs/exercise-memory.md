@@ -354,6 +354,8 @@ Log set reads only the stored Planned Sets.
 A pure function with the same contract in Dart and TypeScript. All filtering
 and ordering happens inside it. The query that fetches its input (section 3)
 may filter only by exercise id, not deleted and completed, and never orders.
+The app may read those candidates in steps (section 3) when every step's
+answer is provably the one over all of them; the SQL still decides nothing.
 
 **Types.** These are shown as Dart; TS uses the same names in camelCase.
 
@@ -472,7 +474,9 @@ filled by one rule:
 1.  The values last logged in this visit. A **visit** runs from opening the
     exercise's Training Screen to leaving it.
 2.  When the exercise has no Sets in this Workout: ordinal 1 from
-    `resolveFirstSetValues`, in its stored units.
+    `resolveFirstSetValues`, in its stored units. A `"0"` reps, duration or
+    distance placeholder (nothing remembered) shows as an empty field, as
+    it did before, so a sparse Set never logs a zero nobody typed.
 3.  Otherwise: the exercise's last Set in this Workout.
 
 `resolveFirstSetValues` runs once, when the exercise opens. One rule, one
@@ -487,6 +491,23 @@ source per case: Add set and the form never disagree.
 *   **Both sides.** Materialize fetches every exercise of the Template in one
     query. All filtering and ordering beyond the query's filters happens in
     `rememberSets`.
+*   **App, read in steps.** One query over every candidate reads too slowly
+    for `exerciseOpenMemoryBudget` on the 50k-set fixture, so
+    `rememberSetsFor` reads them in two steps:
+    1.  One query lists each exercise's candidate Workouts (the same joins and
+        filters), with no Sets.
+    2.  It reads the Sets Workout by Workout, in batches that start at 4 and
+        double, and runs `rememberSets` after each batch on every candidate
+        Workout and the Sets read so far. It stops when the answer is not
+        `none`, or every Workout is read.
+
+    The read order makes each early answer the one over all candidates:
+    *   When `current` has a Template id, its linked Workouts come first.
+    *   Then the rest, each group latest first by `rememberSets`' own rule
+        (`compareMemoryCandidateWorkoutsLatestFirst`).
+
+    A Workout not yet read is older than every Workout read in its group.
+    Neither tier can then pick differently. The server reads in one query.
 
 ### 4. Carry-forward with an absent load
 
@@ -947,6 +968,8 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
         `PlannedSetValues`.
     *   The functions `rememberSets` and `plannedValuesFor` (sections 1 and
         2). The ordinal pairing is a private helper.
+    *   `compareMemoryCandidateWorkoutsLatestFirst`, the order `rememberSets`
+        picks the latest by, for the app's stepped read (section 3).
     *   `const exerciseMemoryGoldenSchemaVersion = 1`.
     *   A library docstring stating the Last Session rule, and why the
         filtering lives here and not in SQL.
@@ -966,8 +989,9 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Proposed Changes**:
     *   **Add** `LoggedSetRepository.rememberSetsFor({required MemoryWorkoutRef
         current, required Iterable<String> exerciseIds}) ->
-        Future<Map<String, RememberedSets>>`: the query of section 3, then
-        `rememberSets` for each exercise.
+        Future<Map<String, RememberedSets>>`: the query of section 3, read
+        in steps as section 3 describes, then `rememberSets` for each
+        exercise.
     *   **Add** `rememberSetsForWorkout(String workoutId, Iterable<String>
         exerciseIds)`, which reads the Workout and its active Template Link
         to build `current`.
@@ -1056,16 +1080,21 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Type / Scope**: Widgets and formatters.
 *   **Proposed Changes**: On an exercise whose type has a load dimension, an
     absent load renders as `–` (U+2013) followed by the user's weight-unit
-    label, as in "– kg × 8". These files:
+    label, as in "– kg × 8", each surface keeping its own load × reps
+    separator. The unit is the unit setting's weight unit where the
+    surface reads settings (the Training Screen, Exercise Overview), and the
+    exercise's default load unit in the two plain-text formatters built in
+    repositories (Today cards, Copy summary). These files:
 
     | File | Surface |
     |---|---|
-    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows, the Navigation Panel |
+    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows (the Navigation Panel shows set counts, not values) |
     | `apps/mobile/lib/features/home/repositories/home_repository.dart` (`_formatSet`) | Today and Workout cards. It must stop dropping the values when load is null |
     | `apps/mobile/lib/features/analytics/widgets/exercise_overview_screen.dart` | History tab |
     | `apps/mobile/lib/domain/training/workout_share_summary.dart` | Copy summary |
 
-    The `–` carries the semantics label `trainingNoLoadYet`.
+    The `–` carries the semantics label `trainingNoLoadYet`: a row's spoken
+    label reads "no load yet kg x 8".
 
 #### Item 10. `apps/mobile/lib/l10n/app_en.arb` (Modify; regenerate with `flutter gen-l10n`)
 
@@ -1087,12 +1116,16 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
     | Case | Text |
     |---|---|
     | Reps target | "3 × 8 reps" |
-    | Duration target | "3 × 60 s" |
+    | Duration target | "3 × 60 sec" |
     | Distance target | "3 × 1 km" |
-    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 s" |
+    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 sec" |
     | No targets | "3 sets" |
+    | Copy-previous | "3 sets · Copy previous values" |
 
-    The rest suffix is unchanged. Add the ARB keys `prescriptionSummarySets`
+    Units use the existing short unit labels (`trainingUnitLabel`, "sec" for
+    seconds), as the rest suffix does. The rest suffix is unchanged:
+    ", Rest after 90 sec", as in "3 × 8 reps, Rest after 90 sec". The
+    parentheses around the values are dropped. Add the ARB keys `prescriptionSummarySets`
     and `prescriptionSummaryReps`. The summary appears in the Template picker
     preview (`template_picker_sheet.dart`) and the editor.
 

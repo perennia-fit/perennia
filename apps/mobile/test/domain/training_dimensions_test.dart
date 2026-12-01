@@ -355,6 +355,39 @@ void main() {
       expect(set, isNot(differentSet));
     });
   });
+
+  group('no-load rendering', () {
+    const reps = SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: '8',
+      unit: TrainingUnit.repetition,
+    );
+    const load = SetDimensionValue(
+      dimension: DimensionId.load,
+      entered: '60',
+      unit: TrainingUnit.kilogram,
+    );
+
+    test('shows the placeholder only for a missing load on a load type', () {
+      final loadType = ExerciseType(
+        const <DimensionId>[DimensionId.load, DimensionId.reps],
+      );
+      final repsType = ExerciseType(const <DimensionId>[DimensionId.reps]);
+      final noLoad = LoggedSet.fromValues(const <SetDimensionValue>[reps]);
+      final withLoad =
+          LoggedSet.fromValues(const <SetDimensionValue>[load, reps]);
+
+      expect(showsNoLoad(noLoad, loadType), isTrue);
+      expect(showsNoLoad(withLoad, loadType), isFalse);
+      expect(showsNoLoad(noLoad, repsType), isFalse);
+      expect(showsNoLoad(LoggedSet.completion(), ExerciseType.empty), isFalse);
+    });
+
+    test('the segment is the en dash and the unit label', () {
+      expect(noLoadPlaceholder, '\u2013');
+      expect(noLoadSegment(noLoadPlaceholder, 'kg'), '\u2013 kg');
+    });
+  });
 }
 
 class _RecordProfileCase {

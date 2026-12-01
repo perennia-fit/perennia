@@ -1,25 +1,65 @@
 {
   "name": "m34-plan-materialize",
   "domain": "template-materialize",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "schema": "m34-plan-materialize.schema.json",
   "cases": [
     {
-      "name": "fixed-prescription-repeat-unrolls-to-identical-sets",
+      "name": "fixed-prescription-takes-reps-from-the-target-and-load-from-the-last-session-by-ordinal",
+      "note": "CUJ 1: a fixed 3 x 8 Prescription; the Last Session logged 80x8, 80x8, 75x7. Loads pair by Set Ordinal, reps come from the target.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-bench",
-            "dimensions": ["load", "reps"],
-            "defaultLoadUnit": "kilogram",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "template",
+              "sourceWorkoutId": "workout-monday",
+              "sets": [
+                {
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "75",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "7",
+                    "unit": "repetition"
+                  }
+                }
+              ]
+            },
             "prescriptions": [
               {
                 "mode": "fixed",
-                "fixedValues": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                "targets": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
                 },
-                "lastPerformedValues": null,
                 "repeat": 3,
                 "restAfterSeconds": 120
               }
@@ -35,22 +75,40 @@
             "sets": [
               {
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 120
               },
               {
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 120
               },
               {
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                  "load": {
+                    "entered": "75",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 120
               }
@@ -61,21 +119,46 @@
       }
     },
     {
-      "name": "copy-previous-resolves-to-last-performed-values-whatever-they-are",
+      "name": "copy-previous-takes-each-last-session-set-by-ordinal",
+      "note": "A copy-previous Prescription has no targets: every dimension pairs with the Last Session Set of the same ordinal.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-squat",
-            "dimensions": ["load", "reps"],
-            "defaultLoadUnit": "kilogram",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "exercise",
+              "sourceWorkoutId": "workout-squat",
+              "sets": [
+                {
+                  "load": {
+                    "entered": "142.5",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "3",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "140",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "4",
+                    "unit": "repetition"
+                  }
+                }
+              ]
+            },
             "prescriptions": [
               {
                 "mode": "copyPrevious",
-                "fixedValues": null,
-                "lastPerformedValues": {
-                  "load": {"entered": "142.5", "unit": "kilogram"},
-                  "reps": {"entered": "3", "unit": "repetition"}
-                },
+                "targets": null,
                 "repeat": 2,
                 "restAfterSeconds": 180
               }
@@ -91,15 +174,27 @@
             "sets": [
               {
                 "values": {
-                  "load": {"entered": "142.5", "unit": "kilogram"},
-                  "reps": {"entered": "3", "unit": "repetition"}
+                  "load": {
+                    "entered": "142.5",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "3",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 180
               },
               {
                 "values": {
-                  "load": {"entered": "142.5", "unit": "kilogram"},
-                  "reps": {"entered": "3", "unit": "repetition"}
+                  "load": {
+                    "entered": "140",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "4",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 180
               }
@@ -110,18 +205,152 @@
       }
     },
     {
-      "name": "copy-previous-falls-back-to-zero-values-in-exercise-default-units-when-never-performed",
+      "name": "more-planned-sets-than-remembered-take-the-last-one",
+      "note": "CUJ 3: 4 planned, 3 remembered; ordinal 4 pairs with the last Last Session Set. A load in lb stays in lb with its entered text.",
+      "input": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-press",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "template",
+              "sourceWorkoutId": "workout-monday",
+              "sets": [
+                {
+                  "load": {
+                    "entered": "135",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "135",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "125.0",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "7",
+                    "unit": "repetition"
+                  }
+                }
+              ]
+            },
+            "prescriptions": [
+              {
+                "mode": "fixed",
+                "targets": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "repeat": 4,
+                "restAfterSeconds": 90
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-press",
+            "sets": [
+              {
+                "values": {
+                  "load": {
+                    "entered": "135",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {
+                    "entered": "135",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {
+                    "entered": "125.0",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {
+                    "entered": "125.0",
+                    "unit": "pound"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          }
+        ],
+        "groups": []
+      }
+    },
+    {
+      "name": "untargeted-without-history-has-absent-load",
+      "note": "CUJ 5: never performed and no targets: load is absent (no key), reps are the \"0\" placeholder.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-row",
-            "dimensions": ["load", "reps"],
-            "defaultLoadUnit": "pound",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "none",
+              "sourceWorkoutId": null,
+              "sets": []
+            },
             "prescriptions": [
               {
                 "mode": "copyPrevious",
-                "fixedValues": null,
-                "lastPerformedValues": null,
+                "targets": null,
                 "repeat": 1,
                 "restAfterSeconds": null
               }
@@ -137,8 +366,10 @@
             "sets": [
               {
                 "values": {
-                  "load": {"entered": "0", "unit": "pound"},
-                  "reps": {"entered": "0", "unit": "repetition"}
+                  "reps": {
+                    "entered": "0",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": null
               }
@@ -149,18 +380,22 @@
       }
     },
     {
-      "name": "copy-previous-zero-value-for-a-completion-only-exercise-never-performed",
+      "name": "copy-previous-for-a-completion-only-exercise-never-performed",
+      "note": "A completion-only exercise has no dimensions to fill.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-handstand-hold",
             "dimensions": [],
-            "defaultLoadUnit": "kilogram",
+            "rememberedSets": {
+              "tier": "none",
+              "sourceWorkoutId": null,
+              "sets": []
+            },
             "prescriptions": [
               {
                 "mode": "copyPrevious",
-                "fixedValues": null,
-                "lastPerformedValues": null,
+                "targets": null,
                 "repeat": 1,
                 "restAfterSeconds": null
               }
@@ -185,31 +420,57 @@
       }
     },
     {
-      "name": "multiple-prescriptions-concatenate-in-authored-order",
+      "name": "multiple-prescriptions-concatenate-in-authored-order-and-share-ordinals",
+      "note": "Set Ordinals count across all of the exercise's Prescriptions in Template order: the copy-previous Set is ordinal 2.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-deadlift",
-            "dimensions": ["load", "reps"],
-            "defaultLoadUnit": "kilogram",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "template",
+              "sourceWorkoutId": "workout-deadlift",
+              "sets": [
+                {
+                  "load": {
+                    "entered": "100",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "5",
+                    "unit": "repetition"
+                  }
+                },
+                {
+                  "load": {
+                    "entered": "180",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "1",
+                    "unit": "repetition"
+                  }
+                }
+              ]
+            },
             "prescriptions": [
               {
                 "mode": "fixed",
-                "fixedValues": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                "targets": {
+                  "reps": {
+                    "entered": "5",
+                    "unit": "repetition"
+                  }
                 },
-                "lastPerformedValues": null,
                 "repeat": 1,
                 "restAfterSeconds": 90
               },
               {
                 "mode": "copyPrevious",
-                "fixedValues": null,
-                "lastPerformedValues": {
-                  "load": {"entered": "180", "unit": "kilogram"},
-                  "reps": {"entered": "1", "unit": "repetition"}
-                },
+                "targets": null,
                 "repeat": 1,
                 "restAfterSeconds": 240
               }
@@ -225,15 +486,27 @@
             "sets": [
               {
                 "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
+                  "load": {
+                    "entered": "100",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "5",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 90
               },
               {
                 "values": {
-                  "load": {"entered": "180", "unit": "kilogram"},
-                  "reps": {"entered": "1", "unit": "repetition"}
+                  "load": {
+                    "entered": "180",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "1",
+                    "unit": "repetition"
+                  }
                 },
                 "plannedRestAfterSeconds": 240
               }
@@ -245,19 +518,28 @@
     },
     {
       "name": "template-group-maps-to-materialized-exercise-indexes",
+      "note": "Template Groups keep their member indexes; reps-only exercises take their targets.",
       "input": {
         "exercises": [
           {
             "exerciseId": "exercise-pull-up",
-            "dimensions": ["reps"],
-            "defaultLoadUnit": "kilogram",
+            "dimensions": [
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "none",
+              "sourceWorkoutId": null,
+              "sets": []
+            },
             "prescriptions": [
               {
                 "mode": "fixed",
-                "fixedValues": {
-                  "reps": {"entered": "8", "unit": "repetition"}
+                "targets": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
                 },
-                "lastPerformedValues": null,
                 "repeat": 3,
                 "restAfterSeconds": 60
               }
@@ -265,15 +547,23 @@
           },
           {
             "exerciseId": "exercise-push-up",
-            "dimensions": ["reps"],
-            "defaultLoadUnit": "kilogram",
+            "dimensions": [
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "none",
+              "sourceWorkoutId": null,
+              "sets": []
+            },
             "prescriptions": [
               {
                 "mode": "fixed",
-                "fixedValues": {
-                  "reps": {"entered": "15", "unit": "repetition"}
+                "targets": {
+                  "reps": {
+                    "entered": "15",
+                    "unit": "repetition"
+                  }
                 },
-                "lastPerformedValues": null,
                 "repeat": 3,
                 "restAfterSeconds": 60
               }
@@ -284,7 +574,10 @@
           {
             "name": "Push superset",
             "colorHex": "#2F6FED",
-            "memberExerciseIndexes": [0, 1]
+            "memberExerciseIndexes": [
+              0,
+              1
+            ]
           }
         ]
       },
@@ -294,15 +587,30 @@
             "exerciseId": "exercise-pull-up",
             "sets": [
               {
-                "values": {"reps": {"entered": "8", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               },
               {
-                "values": {"reps": {"entered": "8", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               },
               {
-                "values": {"reps": {"entered": "8", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               }
             ]
@@ -311,15 +619,30 @@
             "exerciseId": "exercise-push-up",
             "sets": [
               {
-                "values": {"reps": {"entered": "15", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "15",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               },
               {
-                "values": {"reps": {"entered": "15", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "15",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               },
               {
-                "values": {"reps": {"entered": "15", "unit": "repetition"}},
+                "values": {
+                  "reps": {
+                    "entered": "15",
+                    "unit": "repetition"
+                  }
+                },
                 "plannedRestAfterSeconds": 60
               }
             ]
@@ -329,9 +652,140 @@
           {
             "name": "Push superset",
             "colorHex": "#2F6FED",
-            "memberExerciseIndexes": [0, 1]
+            "memberExerciseIndexes": [
+              0,
+              1
+            ]
           }
         ]
+      }
+    },
+    {
+      "name": "a-stored-prescription-load-is-ignored",
+      "note": "CUJ 13: a fixed Prescription that still stores 100 kg contributes only its reps; the load comes from memory, or stays absent without it.",
+      "input": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "template",
+              "sourceWorkoutId": "workout-monday",
+              "sets": [
+                {
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                }
+              ]
+            },
+            "prescriptions": [
+              {
+                "mode": "fixed",
+                "targets": {
+                  "load": {
+                    "entered": "100",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "repeat": 2,
+                "restAfterSeconds": 120
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-ohp",
+            "dimensions": [
+              "load",
+              "reps"
+            ],
+            "rememberedSets": {
+              "tier": "none",
+              "sourceWorkoutId": null,
+              "sets": []
+            },
+            "prescriptions": [
+              {
+                "mode": "fixed",
+                "targets": {
+                  "load": {
+                    "entered": "50",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "6",
+                    "unit": "repetition"
+                  }
+                },
+                "repeat": 1,
+                "restAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "sets": [
+              {
+                "values": {
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 120
+              },
+              {
+                "values": {
+                  "load": {
+                    "entered": "80",
+                    "unit": "kilogram"
+                  },
+                  "reps": {
+                    "entered": "8",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": 120
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-ohp",
+            "sets": [
+              {
+                "values": {
+                  "reps": {
+                    "entered": "6",
+                    "unit": "repetition"
+                  }
+                },
+                "plannedRestAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": []
       }
     }
   ]
