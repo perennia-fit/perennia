@@ -1094,12 +1094,16 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
     | Case | Text |
     |---|---|
     | Reps target | "3 × 8 reps" |
-    | Duration target | "3 × 60 s" |
+    | Duration target | "3 × 60 sec" |
     | Distance target | "3 × 1 km" |
-    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 s" |
+    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 sec" |
     | No targets | "3 sets" |
+    | Copy-previous | "3 sets · Copy previous values" |
 
-    The rest suffix is unchanged. Add the ARB keys `prescriptionSummarySets`
+    Units use the existing short unit labels (`trainingUnitLabel`, "sec" for
+    seconds), as the rest suffix does. The rest suffix is unchanged:
+    ", Rest after 90 sec", as in "3 × 8 reps, Rest after 90 sec". The
+    parentheses around the values are dropped. Add the ARB keys `prescriptionSummarySets`
     and `prescriptionSummaryReps`. The summary appears in the Template picker
     preview (`template_picker_sheet.dart`) and the editor.
 

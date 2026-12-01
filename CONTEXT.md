@@ -175,8 +175,24 @@ the app decodes it.
 ## Planned Set
 A Set that is not deleted, belongs to a Workout that is not deleted, and is not
 complete: a target placed by a Workout Template, a quick log, an Agent, Add set, or
-Not done. It holds the values the plan expects and never counts as training. Logging
-it makes it a Performed Set.
+Not done. It holds the plan's targets and the values remembered from the Last
+Session; its load may be absent when nothing was remembered. It never counts as
+training. Logging it makes it a Performed Set.
+
+## Last Session
+For one Exercise and one current Workout, the most recent earlier Workout, not
+deleted, that holds a completed Set of the Exercise with its current dimensions.
+The same Workout Template's Workouts come first, then any Workout. Derived, never
+stored.
+
+## Set Ordinal
+A Set's 1-based position among one Exercise's Performed Sets in a Workout, or among
+the Planned Sets being created for it, in plan order and across all of its
+Prescriptions. Planned Set ordinal k takes the Last Session's Set k, or its last Set
+when there are fewer.
+
+## Counted Sets
+An Exercise's Sets in a Workout that are not deleted, performed or planned.
 
 ## Current Set
 For one Workout Exercise, the Planned Set the Track form fills on Log set: the first
@@ -188,7 +204,8 @@ The Workout Exercise, or the Exercise Group, the user is working through, marked
 
 ## Remembered Rest
 For one Exercise, the planned rest of its most recently performed Set that has one.
-Used as the rest when a Set has no planned rest. Derived, never stored.
+Used as the rest when a Set has no planned rest. Derived, never stored. It keeps its
+own "most recent" rule and does not use the Last Session.
 
 UI copy uses "set", "planned", "done", "Now" and "Rest after"; "Current Set",
 "Current Exercise" and "Remembered Rest" are code and spec words.
@@ -222,7 +239,8 @@ is never a New Best. Derived, never stored.
 
 ## Workout Template
 A named, reusable plan for one Workout: the exercises, their order and groupings,
-and their prescribed sets for a single session, plus standing notes — on the
+and their prescribed sets and targets for a single session, never load, plus
+standing notes — on the
 template as a whole and on each exercise entry — for hints such as equipment
 choice, substitutions, or cues. Plan notes are guidance, distinct from a performed
 Workout's own comments; neither is ever copied into the other. First-class and
@@ -237,10 +255,9 @@ Code and API say Workout Template; UI copy says "workout" inside a Routine and
 Monday's workout, not as a template. A performed session stays a Workout.
 
 ## Prescription
-One planned set-block within a Workout Template's exercise entry: the intended
-values — fixed, or copy-previous (whatever the last session was) — with a repeat
-count and optional planned rest. "5 × (5 @ 100 kg, rest 180 s)" is one
-Prescription. A template for intended work only; the performed record is always
+One planned set-block within a Workout Template's exercise entry: target reps,
+duration or distance (fixed), or none (copy-previous); never load. It has a repeat
+count and optional planned rest. "3 × 8 reps, rest 180 s" is one Prescription. A template for intended work only; the performed record is always
 ordinary Sets. (Retires the working name "predefined set".)
 
 ## Routine
@@ -267,12 +284,13 @@ never a snapshot, surviving template renames and archives. A Workout has at most
 one Template Link (materializing a template always begins a new Workout); a
 manually assembled Workout has none. Provenance only, never adherence —
 planned-versus-performed comparison is derived through the link, never recorded on
-it.
+it. Besides provenance, it selects the Last Session: Workouts linked to the same
+Workout Template come first.
 
 ## Materialize
 To create a Workout from a Workout Template: Prescriptions expand (repeat
-unrolled, copy-previous resolved from the exercise's history), a Template Link is
-recorded, and the resulting Workout is ordinary fact the user edits freely.
+unrolled; load and untargeted values come from the Last Session, by Set Ordinal),
+a Template Link is recorded, and the resulting Workout is ordinary fact the user edits freely.
 Materializing always begins a new Workout. Code and API say materialize; UI copy
 may say "Start."
 

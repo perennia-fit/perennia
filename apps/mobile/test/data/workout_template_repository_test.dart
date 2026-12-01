@@ -371,6 +371,14 @@ void main() {
           values: LoggedSet.completion(),
         ),
       );
+      // A load in the draft is written as null.
+      final strippedId = await repositories.workoutTemplates.addPrescription(
+        entryId,
+        PrescriptionDraft(
+          mode: PrescriptionMode.fixed,
+          values: _loadReps(load: '80', reps: '8'),
+        ),
+      );
       final saved = (await repositories.workoutTemplates.getById(templateId))!
           .exercises
           .single
@@ -383,6 +391,15 @@ void main() {
         saved.firstWhere((p) => p.id == noValuesId).values.dimensionIds,
         isEmpty,
       );
+      final stripped = saved.firstWhere((p) => p.id == strippedId).values;
+      expect(stripped.load, isNull);
+      expect(stripped.reps?.entered, '8');
+      final rawLoads = await (database.select(database.prescriptions)
+            ..where((row) => row.id.isIn(<String>[repsOnlyId, strippedId])))
+          .map((row) => <Object?>[row.loadValue, row.loadUnit, row.loadEntered])
+          .get();
+      expect(rawLoads, hasLength(2));
+      expect(rawLoads.expand((columns) => columns), everyElement(isNull));
 
       await expectLater(
         repositories.workoutTemplates.reorderExercises(

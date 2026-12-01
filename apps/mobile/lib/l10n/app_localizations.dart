@@ -2703,11 +2703,23 @@ abstract class AppLocalizations {
   /// **'Copy previous'**
   String get workoutTemplatePrescriptionCopyPrevious;
 
-  /// No description provided for @workoutTemplatePrescriptionCopyPreviousHelp.
+  /// Helper text in the Prescription editor when Copy previous is selected: every value of these sets comes from the Last Session, so no target fields are shown.
   ///
   /// In en, this message translates to:
-  /// **'Use the values from the previous session when this workout is started.'**
-  String get workoutTemplatePrescriptionCopyPreviousHelp;
+  /// **'Every value from last time'**
+  String get prescriptionCopyPreviousHelper;
+
+  /// A Prescription summary with no targets, as in '3 sets'.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 set} other{{count} sets}}'**
+  String prescriptionSummarySets(int count);
+
+  /// A reps target in a Prescription summary, as in '3 × 8 reps'. reps is the target as entered.
+  ///
+  /// In en, this message translates to:
+  /// **'{reps} reps'**
+  String prescriptionSummaryReps(String reps);
 
   /// No description provided for @workoutTemplatePrescriptionRepeat.
   ///

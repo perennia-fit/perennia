@@ -34,9 +34,19 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
   the food's log screen.
 - **Metric sync carries an optional `lab_test_key`.** A Lab Metric keeps its Lab
   Test across devices, restore and the server.
+- **Planned sets remember your loads.** Planned sets take each set's load from the
+  last time you did that saved workout, or from the exercise's last session when
+  there is none.
+- **A saved workout's sets no longer have a load field.** It plans exercises, sets
+  and target reps.
+- **Agents' materialized workouts remember loads too.**
+  `materializeAgentWorkoutTemplate` (`agent_materialize_workout_template`) now
+  takes each Planned Set's load from the exercise's Last Session, set by set, as
+  the app does; the load is empty when the exercise was never performed.
 
 ### Fixed
 
+- **A load logged in lb no longer shows as kg in the Track form.**
 - **The server rejects Metric values with trailing text, as the app does.** An
   Agent Metric Reading whose `entered` is, for example, `64 %` or `1.7 x10^9` is
   now rejected with `metric_reading_normalization_failed`, instead of being

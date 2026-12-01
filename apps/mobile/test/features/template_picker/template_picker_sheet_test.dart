@@ -380,7 +380,7 @@ void main() {
 
     expect(find.byType(TemplatePickerPreviewSheet), findsOneWidget);
     expect(
-      find.text('3 × (60 kg · 10 reps, Rest after 90 sec)'),
+      find.text('3 × 10 reps, Rest after 90 sec'),
       findsOneWidget,
     );
     expect(find.text('Superset A'), findsOneWidget);
@@ -506,12 +506,12 @@ void main() {
     await _pumpUntilSettled(tester);
 
     // The editor's format, one line per Prescription, under the name.
-    final fixedLine = find.text('3 × (60 kg · 10 reps, Rest after 90 sec)');
-    final copyLine = find.text('3 × (Copy previous values)');
+    final fixedLine = find.text('3 × 10 reps, Rest after 90 sec');
+    final copyLine = find.text('3 sets · Copy previous values');
     expect(fixedLine, findsOneWidget);
     expect(copyLine, findsOneWidget);
-    expect(find.text('1 × (20 kg · 12 reps)'), findsOneWidget);
-    expect(find.text('2 × (15 kg · 12 reps)'), findsOneWidget);
+    expect(find.text('1 × 12 reps'), findsOneWidget);
+    expect(find.text('2 × 12 reps'), findsOneWidget);
     final benchY = tester.getTopLeft(find.text('Bench Press')).dy;
     expect(tester.getTopLeft(fixedLine).dy, greaterThan(benchY));
     expect(
