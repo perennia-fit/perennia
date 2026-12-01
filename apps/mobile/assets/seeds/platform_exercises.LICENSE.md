@@ -44,6 +44,14 @@ generated JSON. Workout.cool contribution counts for this generation:
 - 25 existing rows enriched.
 - 995 missing exercise rows added.
 
+## Exercise Substitutes
+
+The Exercise Substitutes data, `platform_exercise_substitutes.json` and
+`tools/data/exercise-substitutes/attribute-labels.ndjson`, is part of the
+CC-BY-SA 4.0 library data. It is derived from the Platform Exercise Library and
+wger exercise text, with attribute labels by the Clef decision model (Apache 2.0,
+run locally).
+
 ## wger Author Attribution Buckets
 
 The following names are copied from wger's `license_author` fixture fields for
