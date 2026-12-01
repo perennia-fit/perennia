@@ -47,6 +47,10 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
 ### Fixed
 
 - **A load logged in lb no longer shows as kg in the Track form.**
+- **The Finish summary's offer to update the saved workout is now a button.**
+  The changes are listed under "Changes from saved workout", with an **Update
+  saved workout** button under them. It used to be a plain row that read like a
+  summary, so it was easy to miss.
 - **The server rejects Metric values with trailing text, as the app does.** An
   Agent Metric Reading whose `entered` is, for example, `64 %` or `1.7 x10^9` is
   now rejected with `metric_reading_normalization_failed`, instead of being

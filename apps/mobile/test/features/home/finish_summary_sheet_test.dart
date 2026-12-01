@@ -103,11 +103,12 @@ void main() {
     expect(find.text('Deadlift · 140 kg'), findsOneWidget);
     expect(find.byIcon(Icons.emoji_events_outlined), findsOneWidget);
 
-    expect(find.text('Update "Lower B"'), findsOneWidget);
-    expect(_textsUnder(tester, FinishSummarySheet.updateTemplateKey), [
-      'Update "Lower B"',
+    expect(find.text('Update saved workout'), findsOneWidget);
+    expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+      'Changes from saved workout',
       'Remove Hip Thrust',
       'Deadlift: sets changed',
+      'Update saved workout',
     ]);
     expect(find.text('Copy summary'), findsOneWidget);
     expect(find.byKey(FinishSummarySheet.doneKey), findsOneWidget);
@@ -269,7 +270,7 @@ void main() {
     expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
 
     await tester.tap(row);
-    await _waitFor(tester, () => _isShown(find.text('"Lower B" updated')));
+    await _waitFor(tester, () => _isShown(find.text('Saved workout updated')));
 
     final template = (await tester.runAsync(
       () => repositories.workoutTemplates.getById(fixture.templateId),
@@ -286,17 +287,18 @@ void main() {
       4,
     );
 
-    expect(find.text('Update "Lower B"'), findsNothing);
-    expect(tester.widget<InkWell>(row).onTap, isNull);
+    expect(find.text('Update saved workout'), findsNothing);
+    expect(tester.widget<OutlinedButton>(row).onPressed, isNull);
     expect(
       tester.getSemantics(row),
       isSemantics(isButton: true, isEnabled: false),
     );
     // The lines stay, in every state.
-    expect(_textsUnder(tester, FinishSummarySheet.updateTemplateKey), [
-      '"Lower B" updated',
+    expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+      'Changes from saved workout',
       'Remove Hip Thrust',
       'Deadlift: sets changed',
+      'Saved workout updated',
     ]);
     semantics.dispose();
   });
@@ -324,7 +326,7 @@ void main() {
     await tester.pump();
 
     expect(divergence.calls, 1);
-    expect(find.text('Update "Lower B"'), findsOneWidget);
+    expect(find.text('Update saved workout'), findsOneWidget);
 
     pending.complete(
       const TemplateUpdateFromWorkoutResult(
@@ -332,7 +334,7 @@ void main() {
         activityBatchId: 'batch',
       ),
     );
-    await _waitFor(tester, () => _isShown(find.text('"Lower B" updated')));
+    await _waitFor(tester, () => _isShown(find.text('Saved workout updated')));
     expect(divergence.calls, 1);
   });
 
@@ -364,15 +366,16 @@ void main() {
       await tester.tap(row);
       await _waitFor(
         tester,
-        () => _isShown(find.text('Couldn\'t update "Lower B"')),
+        () => _isShown(find.text("Couldn't update. Try again")),
       );
 
       expect(tester.takeException(), isNull);
-      expect(tester.widget<InkWell>(row).onTap, isNotNull);
-      expect(_textsUnder(tester, FinishSummarySheet.updateTemplateKey), [
-        'Couldn\'t update "Lower B"',
+      expect(tester.widget<OutlinedButton>(row).onPressed, isNotNull);
+      expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+        'Changes from saved workout',
         'Remove Hip Thrust',
         'Deadlift: sets changed',
+        "Couldn't update. Try again",
       ]);
 
       await tester.tap(row);
@@ -547,10 +550,11 @@ void main() {
     final sheet = find.byKey(FinishSummarySheet.sheetKey);
     expect(sheet, findsOneWidget);
     expect(find.byType(WorkoutScreen), findsOneWidget);
-    expect(_textsUnder(tester, FinishSummarySheet.updateTemplateKey), [
-      'Update "Lower B"',
+    expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+      'Changes from saved workout',
       'Remove Hip Thrust',
       'Deadlift: sets changed',
+      'Update saved workout',
     ]);
     // The facts line, read after the finish write: its duration is the real
     // one, not the in-progress text the Workout had before it.
@@ -912,13 +916,14 @@ void main() {
     await _settle(tester);
 
     expect(tester.takeException(), isNull);
-    expect(_textsUnder(tester, FinishSummarySheet.updateTemplateKey), [
-      'Update "Lower B"',
+    expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+      'Changes from saved workout',
       'Remove Hip Thrust',
       'Deadlift: sets changed',
+      'Update saved workout',
     ]);
     for (final text in [
-      'Update "Lower B"',
+      'Update saved workout',
       'Remove Hip Thrust',
       'Deadlift: sets changed',
       'Deadlift · 140 kg',

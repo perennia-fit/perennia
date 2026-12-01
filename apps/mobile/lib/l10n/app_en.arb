@@ -177,18 +177,10 @@
   },
   "finishSummaryNewBests": "New bests",
   "finishSummaryNoNewBests": "None",
-  "finishSummaryUpdate": "Update \"{template}\"",
-  "@finishSummaryUpdate": {
-    "placeholders": {"template": {"type": "String"}}
-  },
-  "finishSummaryUpdated": "\"{template}\" updated",
-  "@finishSummaryUpdated": {
-    "placeholders": {"template": {"type": "String"}}
-  },
-  "finishSummaryUpdateFailed": "Couldn't update \"{template}\"",
-  "@finishSummaryUpdateFailed": {
-    "placeholders": {"template": {"type": "String"}}
-  },
+  "finishSummaryChanges": "Changes from saved workout",
+  "finishSummaryUpdate": "Update saved workout",
+  "finishSummaryUpdated": "Saved workout updated",
+  "finishSummaryUpdateFailed": "Couldn't update. Try again",
   "finishSummaryCopy": "Copy summary",
   "finishSummaryCopied": "Copied",
   "finishSummaryDone": "Done",
