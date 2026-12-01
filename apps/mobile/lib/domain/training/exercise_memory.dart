@@ -154,10 +154,18 @@ class PlannedSetValues {
   const PlannedSetValues({
     required this.values,
     required this.restAfter,
+    this.placeholders = const <DimensionId>{},
   });
 
   final LoggedSet values;
   final Duration? restAfter;
+
+  /// The dimensions in [values] that hold a placeholder (no target and no
+  /// memory), not a planned or remembered value. The Training Screen shows
+  /// these as empty fields; a remembered `"0"` is a real value and is not
+  /// here (docs/designs/exercise-memory.md, Technical Plan section 3,
+  /// step 2).
+  final Set<DimensionId> placeholders;
 }
 
 /// The exercise's Last Session among [workouts] and [sets], for [current].
@@ -263,10 +271,16 @@ List<PlannedSetValues> plannedValuesFor({
     for (var index = 0; index < block.repeat; index += 1) {
       final paired = _pairedMemorySet(memory, ordinal);
       final values = <SetDimensionValue>[];
+      final placeholders = <DimensionId>{};
       for (final dimension in dimensions) {
-        final value = block.targets?.valueFor(dimension) ??
-            paired?.valueFor(dimension) ??
-            _placeholderFor(dimension);
+        var value =
+            block.targets?.valueFor(dimension) ?? paired?.valueFor(dimension);
+        if (value == null) {
+          value = _placeholderFor(dimension);
+          if (value != null) {
+            placeholders.add(dimension);
+          }
+        }
         if (value != null) {
           values.add(value);
         }
@@ -277,6 +291,7 @@ List<PlannedSetValues> plannedValuesFor({
               ? LoggedSet.completion()
               : LoggedSet.fromValues(values),
           restAfter: block.restAfter,
+          placeholders: Set<DimensionId>.unmodifiable(placeholders),
         ),
       );
       ordinal += 1;

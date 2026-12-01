@@ -60,7 +60,8 @@ final class TemplateDivergenceRepository {
 
   /// Compares the Workout's structure against its linked Template's
   /// currently-stored structure. `null` when the Workout has no active
-  /// Template Link, or the linked Template no longer exists.
+  /// Template Link, the linked Template no longer exists, or the Workout
+  /// holds one exercise twice.
   Future<TemplateDivergenceSummary?> summaryForWorkout(
     String workoutId,
   ) async {
@@ -69,6 +70,9 @@ final class TemplateDivergenceRepository {
       return null;
     }
     final structure = await _snapshotLoader.loadStructure(workoutId);
+    if (_holdsAnExerciseTwice(structure)) {
+      return null;
+    }
     final comparison = mergeStructureIntoTemplate(
       _templateMergeSnapshotFromRecord(resolved.template),
       structure,
@@ -91,8 +95,8 @@ final class TemplateDivergenceRepository {
   /// existing entries all survive. Every write shares one Activity Log
   /// batch inside one transaction, so it is all-or-nothing and one Undo of
   /// [TemplateUpdateFromWorkoutResult.activityBatchId] reverses the whole
-  /// merge. `null` when the Workout has no active Template Link, or the
-  /// linked Template no longer exists.
+  /// merge. `null` when the Workout has no active Template Link, the linked
+  /// Template no longer exists, or the Workout holds one exercise twice.
   Future<TemplateUpdateFromWorkoutResult?> updateTemplateFromWorkout(
     String workoutId, {
     String actor = 'app',
@@ -108,6 +112,9 @@ final class TemplateDivergenceRepository {
         return null;
       }
       final structure = await _snapshotLoader.loadStructure(workoutId);
+      if (_holdsAnExerciseTwice(structure)) {
+        return null;
+      }
       final comparison = mergeStructureIntoTemplate(
         _templateMergeSnapshotFromRecord(resolved.template),
         structure,
@@ -122,6 +129,17 @@ final class TemplateDivergenceRepository {
         activityBatchId: context.batchId,
       );
     });
+  }
+
+  /// Whether [structure] holds one exercise in two Workout Exercises. A
+  /// Template holds an exercise at most once (`_addExerciseDraft`), so such
+  /// a Workout has no Update: divergence and Update both resolve to `null`,
+  /// as the server rejects it with `capture_exercise_id_duplicate`
+  /// (docs/designs/exercise-memory.md, section 7).
+  static bool _holdsAnExerciseTwice(WorkoutStructure structure) {
+    final seen = <String>{};
+    return structure.exercises
+        .any((exercise) => !seen.add(exercise.exerciseId));
   }
 
   /// Applies [plan] in the order that keeps every per-row write valid:
@@ -161,9 +179,22 @@ final class TemplateDivergenceRepository {
       );
     }
 
-    final templateExerciseIdByExerciseId = <String, String>{
-      for (final entry in template.exercises) entry.exerciseId: entry.id,
+    // Group members resolve to the first surviving entry of their exercise,
+    // in Template order, then to an appended one: the same rule as the
+    // server's `mergePlanRows`, so a Template holding one exercise
+    // twice groups the same entry on both sides.
+    final removedEntryIds = <String>{
+      for (final op in ops.whereType<RemoveEntry>()) op.entryId,
     };
+    final templateExerciseIdByExerciseId = <String, String>{};
+    for (final entry in template.exercises) {
+      if (!removedEntryIds.contains(entry.id)) {
+        templateExerciseIdByExerciseId.putIfAbsent(
+          entry.exerciseId,
+          () => entry.id,
+        );
+      }
+    }
     for (final op in ops.whereType<WriteGroup>()) {
       final groupId = op.groupId;
       if (groupId == null) {
