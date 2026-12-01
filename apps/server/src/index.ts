@@ -1093,6 +1093,7 @@ export {
   AgentSettingsValidationRequestSchema,
   AgentSetDimensionValueSchema,
   AgentSetValidationValuesSchema,
+  AgentPrescriptionValuesSchema,
   AgentSetValidationErrorResponseSchema,
   AgentSetValidationIssueSchema,
   AgentSetValidationLimitsSchema,

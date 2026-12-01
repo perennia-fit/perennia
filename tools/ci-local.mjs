@@ -216,6 +216,7 @@ const JOBS = {
     paths: [
       'apps/server/src/analytics/**', 'apps/server/src/metric-reading-normalization.ts',
       'apps/server/src/agent-validation.ts', 'apps/server/src/agent-plan-capture.ts',
+      'apps/server/src/agent-plan-tree-batch-write.ts',
       'apps/server/test/analytics.golden.test.mjs',
       'apps/server/test/metric-reading-normalization.golden.test.mjs',
       'apps/server/test/agent-validation.golden.test.mjs',

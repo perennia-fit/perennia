@@ -328,27 +328,55 @@ export const AgentSetDimensionValueSchema = z
   })
   .openapi("AgentSetDimensionValue");
 
+const AgentSetRepsValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Reps value. Hard reject: <0, >10000, NaN/infinity, non-integer. Soft warn: >200."
+});
+
+const AgentSetDurationValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Duration value in seconds. Hard reject: <0, >86400 seconds, NaN/infinity, >5 decimals. Soft warn: >14400 seconds."
+});
+
+const AgentSetDistanceValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Distance value. Hard reject: <0, >1000 km, NaN/infinity, >5 decimals. Soft warn: >250 km."
+});
+
 export const AgentSetValidationValuesSchema = z
   .object({
     load: AgentSetDimensionValueSchema.optional().openapi({
       description:
         "Load value. Hard reject: <0, >1000 kg, NaN/infinity, >2 decimals. Soft warn: added >350 kg or assisted >150 kg."
     }),
-    reps: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Reps value. Hard reject: <0, >10000, NaN/infinity, non-integer. Soft warn: >200."
-    }),
-    duration: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Duration value in seconds. Hard reject: <0, >86400 seconds, NaN/infinity, >5 decimals. Soft warn: >14400 seconds."
-    }),
-    distance: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Distance value. Hard reject: <0, >1000 km, NaN/infinity, >5 decimals. Soft warn: >250 km."
-    })
+    reps: AgentSetRepsValueSchema,
+    duration: AgentSetDurationValueSchema,
+    distance: AgentSetDistanceValueSchema
   })
   .default({})
   .openapi("AgentSetValidationValues");
+
+/**
+ * Prescription-only planned values for plan-tree writes: targets for reps,
+ * duration and distance, never load.
+ *
+ * `load` is declared (nullable, optional) on purpose, so a request that sends
+ * one reaches {@link validateAgentPrescriptionWrite} and gets the named
+ * `prescription_load_forbidden` rule. Left undeclared, a strict schema would
+ * fail with a generic parse error and a loose one would silently drop it.
+ */
+export const AgentPrescriptionValuesSchema = z
+  .object({
+    load: AgentSetDimensionValueSchema.nullable().optional().openapi({
+      description:
+        "Not accepted: Workout Templates hold no load. Omit it or send null; a non-null load is rejected with prescription_load_forbidden. Load comes from the exercise's Last Session when the Template is materialized."
+    }),
+    reps: AgentSetRepsValueSchema,
+    duration: AgentSetDurationValueSchema,
+    distance: AgentSetDistanceValueSchema
+  })
+  .default({})
+  .openapi("AgentPrescriptionValues");
 
 export const AgentSetValidationRequestSchema = z
   .object({

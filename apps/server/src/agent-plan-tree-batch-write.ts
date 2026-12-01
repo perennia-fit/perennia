@@ -15,10 +15,12 @@ import {
   type AgentExercise,
 } from "./agent-catalog.js";
 import {
+  AgentPrescriptionValuesSchema,
   AgentSetValidationIssueSchema,
   AgentSetValidationValuesSchema,
   PLAN_VALIDATION_LIMITS,
   validateAgentPrescription,
+  validateAgentPrescriptionWrite,
   validateAgentRoutineCadence,
   validateAgentTemplateGroup,
   type AgentSetValidationIssue,
@@ -121,9 +123,9 @@ export const AgentPlanTreeBatchWritePrescriptionSchema = z
     position: z.number().int().min(0),
     repeat: z.number(),
     restAfterSeconds: z.number().nullable().default(null),
-    values: AgentSetValidationValuesSchema.default({}).openapi({
+    values: AgentPrescriptionValuesSchema.openapi({
       description:
-        "Self-describing planned values. Fixed values use the shared Set validator; copyPrevious ignores this object.",
+        "Self-describing planned targets for reps, duration and distance; never load, since Workout Templates hold no load (it comes from the exercise's Last Session when the Template is materialized). A non-null load is rejected with prescription_load_forbidden in any mode. Fixed targets use the shared Set validator; copyPrevious ignores the targets.",
     }),
   })
   .merge(AgentPlanTreeSyncFieldsSchema)
@@ -350,7 +352,7 @@ export const agentPlanTreeBatchWriteRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Batch-write the authored plan tree as one Activity Log batch.",
   description:
-    "Validates, creates, edits, restores, or archives Workout Templates, Template Exercises, Prescriptions, Template Groups and members, Routines, Cadences, and Routine Entries in one capped atomic request. The caller must declare expected row counts so truncated or incomplete serialization is rejected before storage, and may first submit the same request as a non-writing dry run. Client UUIDv7 ids are upserted through the ordinary sync rails; hard validation aborts the whole request, soft validation is returned per item, replay is idempotent by batch key, and archive never cascades. Template Links are intentionally created by the separate materialize operation, not by plan authoring.",
+    "Validates, creates, edits, restores, or archives Workout Templates, Template Exercises, Prescriptions, Template Groups and members, Routines, Cadences, and Routine Entries in one capped atomic request. The caller must declare expected row counts so truncated or incomplete serialization is rejected before storage, and may first submit the same request as a non-writing dry run. Client UUIDv7 ids are upserted through the ordinary sync rails; hard validation aborts the whole request, soft validation is returned per item, replay is idempotent by batch key, and archive never cascades. Template Links are intentionally created by the separate materialize operation, not by plan authoring. Workout Templates hold no load: a Prescription carries targets only, a Prescription whose values.load is non-null is rejected with prescription_load_forbidden, and every written Prescription stores a null load.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -849,6 +851,7 @@ export async function prepareAgentPlanTreeBatchWrite({
     }
   }
   validatePrescriptions({
+    request,
     finalPrescriptions,
     finalTemplateExercises,
     preparedByKey,
@@ -1102,6 +1105,9 @@ function prepareRows(
         position: item.position,
         repeat: item.repeat,
         rest_after: item.restAfterSeconds,
+        // Workout Templates hold no load: prescriptionDimensionPayload
+        // always writes null load keys, whatever the request held (a
+        // non-null one is rejected by validateAgentPrescriptionWrite).
         ...prescriptionDimensionPayload(
           item.mode === "fixed" ? item.values : {},
         ),
@@ -1238,11 +1244,20 @@ function preparedRow({
   };
 }
 
+/**
+ * The stored dimension keys of a Prescription written by this batch. The load
+ * keys are always null: Workout Templates hold no load (Exercise Memory), and
+ * the request's load was already judged by validateAgentPrescriptionWrite.
+ */
 function prescriptionDimensionPayload(
-  values: z.infer<typeof AgentSetValidationValuesSchema>,
+  values: z.infer<typeof AgentPrescriptionValuesSchema>,
 ) {
-  const payload: Record<string, unknown> = {};
-  for (const dimension of ["load", "reps", "duration", "distance"] as const) {
+  const payload: Record<string, unknown> = {
+    load_value: null,
+    load_unit: null,
+    load_entered: null,
+  };
+  for (const dimension of ["reps", "duration", "distance"] as const) {
     const value = values[dimension];
     payload[`${dimension}_value`] =
       value === undefined ? null : Number(value.entered);
@@ -1919,7 +1934,24 @@ function touchedTemplateExerciseIdsForValidation({
   ]);
 }
 
+/**
+ * Validates every live Prescription under a touched Template Exercise: the
+ * request's own rows and their stored siblings.
+ *
+ * A request item runs validateAgentPrescriptionWrite on its raw request
+ * values, so a non-null load gets `prescription_load_forbidden`. A stored
+ * sibling runs the plain validateAgentPrescription and never the write rule:
+ * Undo, an archive restore or a pending sync entry can leave an old load on a
+ * stored row, every reader ignores it, and one such row must not block every
+ * later write to its Template.
+ *
+ * A request item this pass never reaches (archived, or under a missing,
+ * archived or unresolved Template Exercise or Exercise) still has its load
+ * judged, alone, by {@link rejectPrescriptionLoad}, so each item is checked
+ * once and an issue is never reported twice.
+ */
 function validatePrescriptions({
+  request,
   finalPrescriptions,
   finalTemplateExercises,
   preparedByKey,
@@ -1928,6 +1960,7 @@ function validatePrescriptions({
   errors,
   warnings,
 }: {
+  request: AgentPlanTreeBatchWriteRequest;
   finalPrescriptions: Map<string, AgentPlanTreeReferenceRow>;
   finalTemplateExercises: Map<string, AgentPlanTreeReferenceRow>;
   preparedByKey: Map<string, AgentPlanTreePreparedRow>;
@@ -1936,6 +1969,7 @@ function validatePrescriptions({
   errors: AgentPlanTreeBatchWriteIssue[];
   warnings: AgentPlanTreeBatchWriteIssue[];
 }) {
+  const writeChecked = new Set<AgentPlanTreePreparedRow>();
   for (const prescription of finalPrescriptions.values()) {
     if (prescription.deletedAt !== null) {
       continue;
@@ -1984,8 +2018,7 @@ function validatePrescriptions({
       );
       continue;
     }
-    const itemValues = dimensionValuesFromPayload(prescription.payload);
-    const result = validateAgentPrescription({
+    const input = {
       mode: storedMode === "copy-previous" ? "copyPrevious" : "fixed",
       dimensions: exercise.dimensions,
       loadMode: exercise.loadMode,
@@ -1994,9 +2027,74 @@ function validatePrescriptions({
         prescription.payload,
         "rest_after",
       ),
-      values: itemValues,
-    });
-    addValidationResult(target, result, errors, warnings);
+    } as const;
+    const requestRow = preparedByKey.get(
+      entityKey("prescription", prescription.id),
+    );
+    const requestItem =
+      requestRow === undefined
+        ? undefined
+        : request.prescriptions[requestRow.itemIndex];
+    if (requestRow !== undefined && requestItem !== undefined) {
+      // A request item: judge the raw request values, load included.
+      writeChecked.add(requestRow);
+      addValidationResult(
+        requestRow,
+        validateAgentPrescriptionWrite({ ...input, values: requestItem.values }),
+        errors,
+        warnings,
+      );
+      continue;
+    }
+    // A stored sibling: the plain rule only, so a stored load never blocks
+    // a write (see the doc comment above).
+    addValidationResult(
+      target,
+      validateAgentPrescription({
+        ...input,
+        values: dimensionValuesFromPayload(prescription.payload),
+      }),
+      errors,
+      warnings,
+    );
+  }
+  for (const row of preparedByKey.values()) {
+    if (row.entityType !== "prescription" || writeChecked.has(row)) {
+      continue;
+    }
+    const item = request.prescriptions[row.itemIndex];
+    if (item !== undefined) {
+      rejectPrescriptionLoad(row, item.values, errors);
+    }
+  }
+}
+
+/**
+ * Judges only the load of a Prescription request item whose full check did
+ * not run (its Exercise is not resolved, or the row is archived). Mode,
+ * repeat and rest are checked, or the row is rejected, elsewhere; this keeps
+ * `prescription_load_forbidden` from being skipped or reported twice.
+ */
+function rejectPrescriptionLoad(
+  row: AgentPlanTreePreparedRow,
+  values: z.infer<typeof AgentPrescriptionValuesSchema>,
+  errors: AgentPlanTreeBatchWriteIssue[],
+) {
+  if (values.load == null) {
+    return;
+  }
+  const result = validateAgentPrescriptionWrite({
+    mode: "copyPrevious",
+    dimensions: [],
+    loadMode: "added",
+    repeat: 1,
+    restAfterSeconds: null,
+    values: { load: values.load },
+  });
+  for (const issue of result.errors) {
+    if (issue.rule === "prescription_load_forbidden") {
+      errors.push(contextualIssue(row, issue));
+    }
   }
 }
 

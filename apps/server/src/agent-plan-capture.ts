@@ -255,7 +255,7 @@ export const agentPlanCaptureRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Capture a Workout as a new Workout Template.",
   description:
-    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, load is stripped from every Set (Workout Templates hold no load; it comes from the exercise's Last Session at materialize), adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Capture writes no load. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {

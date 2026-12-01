@@ -16,6 +16,7 @@ export {
   AgentSetValidationRequestSchema,
   AgentSetValidationResponseSchema,
   AgentSetValidationValuesSchema,
+  AgentPrescriptionValuesSchema,
   DOSE_ROUTES,
   DOSE_UNITS,
   DOSE_VALIDATION_LIMITS,

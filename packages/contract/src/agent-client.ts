@@ -1371,7 +1371,6 @@ export type AgentPlanPrescription = {
   "position": number;
   "repeat": number;
   "restAfterSeconds": number | null;
-  "load": AgentPlanDimensionValue;
   "reps": AgentPlanDimensionValue;
   "duration": AgentPlanDimensionValue;
   "distance": AgentPlanDimensionValue;
@@ -1452,7 +1451,7 @@ export type AgentPlanTreeBatchWritePrescription = {
   "position": number;
   "repeat": number;
   "restAfterSeconds"?: number | null;
-  "values"?: AgentSetValidationValues & unknown;
+  "values"?: AgentPrescriptionValues;
   "updatedAt"?: string;
   "deletedAt"?: string | null;
 };
@@ -1606,6 +1605,16 @@ export type AgentPlatformFoodAttribution = {
 };
 
 export type AgentPlatformFoodSource = "usda" | "openFoodFacts";
+
+export type AgentPrescriptionValues = {
+  "load"?: {
+  "entered": string;
+  "unit": "kilogram" | "pound" | "repetition" | "second" | "kilometer" | "mile";
+} | null;
+  "reps"?: AgentSetDimensionValue & unknown;
+  "duration"?: AgentSetDimensionValue & unknown;
+  "distance"?: AgentSetDimensionValue & unknown;
+};
 
 export type AgentProfile = {
   "sections": {
