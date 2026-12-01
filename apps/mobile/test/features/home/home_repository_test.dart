@@ -188,7 +188,7 @@ void main() {
         templateExerciseId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: weightReps('60', '8'),
+          values: _reps('8'),
           repeat: plannedSets,
         ),
       );
@@ -396,4 +396,15 @@ class _EmptySeedSource implements PlatformExerciseSeedSource {
       exercises: <SeedExercise>[],
     );
   }
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

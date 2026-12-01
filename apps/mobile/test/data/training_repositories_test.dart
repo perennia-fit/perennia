@@ -4015,7 +4015,7 @@ void main() {
         templateExerciseId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadRepsValues(load: '100', reps: '5'),
+          values: _repsOnlyValues('5'),
           repeat: 3,
         ),
       );
@@ -4860,7 +4860,7 @@ void main() {
         entryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadRepsValues(load: '60', reps: '10'),
+          values: _repsOnlyValues('10'),
           repeat: 3,
         ),
       );

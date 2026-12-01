@@ -504,7 +504,7 @@ void main() {
           templateExerciseId,
           PrescriptionDraft(
             mode: PrescriptionMode.fixed,
-            values: _loadRepsSet(load: '60', reps: '8'),
+            values: _reps('8'),
             repeat: 3,
           ),
         );
@@ -1116,13 +1116,9 @@ List<String> _syntheticOpenFoodFactsLines(int count) {
   return (protocols: protocols, doses: doses, from: from, to: to);
 }
 
-LoggedSet _loadRepsSet({required String load, required String reps}) {
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
   return LoggedSet.fromValues(<SetDimensionValue>[
-    SetDimensionValue(
-      dimension: DimensionId.load,
-      entered: load,
-      unit: TrainingUnit.kilogram,
-    ),
     SetDimensionValue(
       dimension: DimensionId.reps,
       entered: reps,

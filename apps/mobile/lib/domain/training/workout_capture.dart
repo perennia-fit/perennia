@@ -1,6 +1,13 @@
 /// Pure conversion from an authored Workout fact tree into reusable Workout
 /// Template content (ROUTINES.md section 2).
 ///
+/// Capture writes no load (exercise-memory.md section 6). A Workout
+/// Template plans structure, and the load a lifter will lift comes from the
+/// Last Session at materialize time, so capture strips load from every Set
+/// before adjacent Sets merge into blocks: 80 kg x 8 then 70 kg x 8 at equal
+/// planned rest becomes one Prescription of 2 x 8 reps, and a load-only
+/// exercise becomes one Prescription of N sets with no values.
+///
 /// Capture deliberately has no storage, UUID, navigation, or Activity Log
 /// concerns. The same ordered snapshot can therefore drive the Dart client and
 /// the later TypeScript parity runner without either implementation guessing
@@ -10,10 +17,11 @@ library;
 import 'dart:convert';
 
 import 'set_validation.dart';
+import 'template_materialize.dart' show withoutLoad;
 import 'training_dimensions.dart';
 
 /// Version of `m33-workout-capture.schema.json` consumed by parity runners.
-const int workoutCaptureGoldenSchemaVersion = 1;
+const int workoutCaptureGoldenSchemaVersion = 2;
 
 /// Where the newly captured Workout Template should also be referenced.
 sealed class WorkoutCapturePlacement {
@@ -303,9 +311,11 @@ final class WorkoutCaptureSetSnapshot {
   final bool isCompleted;
   final DateTime? performedAt;
 
+  /// What survives capture: the Set's values without load (a Workout Template
+  /// holds no load) and its planned rest.
   WorkoutCaptureSetProjection get projection {
     return WorkoutCaptureSetProjection(
-      values: values,
+      values: withoutLoad(values),
       plannedRestAfter: plannedRestAfter,
     );
   }
@@ -356,9 +366,10 @@ final class CapturedTemplateExerciseContent {
   final String exerciseId;
   final List<CapturedPrescriptionContent> prescriptions;
 
-  /// Expands run-length encoded Prescriptions back to the exact fact
+  /// Expands run-length encoded Prescriptions back to the load-free fact
   /// projection. This is intentionally public so parity tests can assert that
-  /// capture is lossless without comparing incidental Set annotations.
+  /// capture keeps every Set's non-load values and planned rest without
+  /// comparing incidental Set annotations.
   List<WorkoutCaptureSetProjection> expandPrescriptions() {
     return List<WorkoutCaptureSetProjection>.unmodifiable(
       prescriptions.expand(
@@ -442,10 +453,11 @@ final class WorkoutCaptureSetProjection {
 
 /// Converts one ordered Workout snapshot into fixed-only Template content.
 ///
-/// Adjacent Sets collapse only when their self-describing values (including
-/// exact entered strings and units) and planned rest are equal. Commentary,
-/// RPE, side, completion, and timing are projected away before equality is
-/// considered.
+/// Load is stripped from every Set first, because a Template holds no load.
+/// Adjacent Sets then collapse only when their remaining self-describing
+/// values (including exact entered strings and units) and planned rest are
+/// equal. Commentary, RPE, side, completion, and timing are projected away
+/// before equality is considered.
 CapturedWorkoutTemplateContent captureWorkout(
   WorkoutCaptureSnapshot snapshot,
 ) {
@@ -565,13 +577,17 @@ String suggestCapturedWorkoutTemplateName(WorkoutCaptureSnapshot snapshot) {
 List<CapturedPrescriptionContent> _collapseSets(
   List<WorkoutCaptureSetSnapshot> sets,
 ) {
+  // The projection strips load before collapsing, so Sets that differ only in
+  // load merge into one block. The Update merge strips before calling
+  // collapseSetProjections too.
   return collapseSetProjections(sets.map((set) => set.projection));
 }
 
 /// Capture's collapse rule, shared with the Update merge's appended entries
 /// (template_divergence.dart) so the two can never disagree: adjacent
 /// projections collapse into one fixed Prescription only when their values
-/// (exact entered strings and units) and planned rest are equal.
+/// (exact entered strings and units) and planned rest are equal. Callers strip
+/// load before calling it; it compares whatever values it is given.
 List<CapturedPrescriptionContent> collapseSetProjections(
   Iterable<WorkoutCaptureSetProjection> projections,
 ) {

@@ -48,6 +48,21 @@ void main() {
       );
     }
 
+    /// Writes a load straight onto a stored Prescription row, as Undo, an
+    /// archive restore or a pending sync entry can; the write rule refuses
+    /// one through `WorkoutTemplateRepository.addPrescription`.
+    Future<void> storeTemplateLoad(String prescriptionId, String load) {
+      return (database.update(database.prescriptions)
+            ..where((row) => row.id.equals(prescriptionId)))
+          .write(
+        PrescriptionsCompanion(
+          loadValue: Value<double?>(double.parse(load)),
+          loadUnit: const Value<String?>('kilogram'),
+          loadEntered: Value<String?>(load),
+        ),
+      );
+    }
+
     test(
         'materializing a bare Template creates one Workout whose Sets exactly '
         'reflect fixed Prescriptions (repeat unrolled, stored load ignored) '
@@ -58,16 +73,12 @@ void main() {
       );
       final templateExerciseId = await repositories.workoutTemplates
           .addExercise(templateId, exerciseId);
-      await repositories.workoutTemplates.addPrescription(
+      final prescriptionId =
+          await repositories.workoutTemplates.addPrescription(
         templateExerciseId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
           values: LoggedSet.fromValues(const <SetDimensionValue>[
-            SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '100',
-              unit: TrainingUnit.kilogram,
-            ),
             SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '5',
@@ -78,6 +89,9 @@ void main() {
           restAfter: const Duration(seconds: 120),
         ),
       );
+      // The write rule refuses a load, so an old stored one (Undo, an
+      // archive restore, a pending sync entry) is written straight to the row.
+      await storeTemplateLoad(prescriptionId, '100');
 
       final result = await repositories.templateMaterialize.materialize(
         TemplateMaterializeRequest(workoutTemplateId: templateId),
@@ -305,9 +319,9 @@ void main() {
 
       /// Push A: Bench Press as one fixed Prescription of [count] x 8.
       ///
-      /// The Template repository still requires every dimension of a fixed
-      /// Prescription (the editor change lands separately), so it stores
-      /// [storedLoad]; materialize ignores it either way (CUJ 13).
+      /// The row carries an old stored [storedLoad], written straight to it
+      /// because the write rule refuses a load; materialize ignores it
+      /// (CUJ 13).
       Future<({String exerciseId, String templateId})> pushA({
         int count = 3,
         String storedLoad = '60',
@@ -319,14 +333,22 @@ void main() {
         );
         final templateExerciseId = await repositories.workoutTemplates
             .addExercise(templateId, benchId);
-        await repositories.workoutTemplates.addPrescription(
+        final prescriptionId =
+            await repositories.workoutTemplates.addPrescription(
           templateExerciseId,
           PrescriptionDraft(
             mode: PrescriptionMode.fixed,
-            values: loadReps(storedLoad, '8'),
+            values: LoggedSet.fromValues(const <SetDimensionValue>[
+              SetDimensionValue(
+                dimension: DimensionId.reps,
+                entered: '8',
+                unit: TrainingUnit.repetition,
+              ),
+            ]),
             repeat: count,
           ),
         );
+        await storeTemplateLoad(prescriptionId, storedLoad);
         return (exerciseId: benchId, templateId: templateId);
       }
 
@@ -604,6 +626,75 @@ void main() {
           <String>['80', '80', '75'],
         );
       });
+
+      /// Exports this database as a portable archive and restores it
+      /// (merge-only) into a fresh database, the path a lifter takes to bring
+      /// an old backup back. Returns the restored repositories after checking
+      /// that the archive really carried the stored Prescription load back.
+      Future<TrainingRepositories> restoreIntoFreshDatabase(
+        String templateId,
+        String storedLoad,
+      ) async {
+        final bytes =
+            await repositories.portableArchives.exportPortableArchive();
+        final restoredDatabase = AppDatabase.inMemory();
+        addTearDown(restoredDatabase.close);
+        final restored = TrainingRepositories(restoredDatabase);
+        await restored.portableArchives.importPortableArchive(bytes);
+
+        final restoredRow =
+            await restoredDatabase.select(restoredDatabase.prescriptions).get();
+        expect(restoredRow.single.loadEntered, storedLoad);
+        expect(restoredRow.single.loadUnit, 'kilogram');
+        return restored;
+      }
+
+      test(
+          'CUJ 13: an archive restore that brings back a Prescription load '
+          'leaves materialize on the Last Session loads', () async {
+        final benchId = await createExercise(name: 'Bench');
+        final push = await pushA(storedLoad: '100', exerciseId: benchId);
+        await pastWorkout(
+          exerciseId: benchId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+        final restored = await restoreIntoFreshDatabase(push.templateId, '100');
+
+        final result = await restored.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: push.templateId),
+          now: today,
+        );
+        final sets = await restored.sets.listActiveForWorkout(result.workoutId);
+
+        expect(
+          loadsAndReps(sets),
+          <(String?, String?)>[('80', '8'), ('80', '8'), ('75', '8')],
+        );
+      });
+
+      test(
+          'CUJ 13: an archive restore that brings back a Prescription load '
+          'leaves the load absent when the exercise has no history', () async {
+        final push = await pushA(storedLoad: '100');
+        final restored = await restoreIntoFreshDatabase(push.templateId, '100');
+
+        final result = await restored.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: push.templateId),
+          now: today,
+        );
+        final sets = await restored.sets.listActiveForWorkout(result.workoutId);
+
+        expect(
+          loadsAndReps(sets),
+          <(String?, String?)>[(null, '8'), (null, '8'), (null, '8')],
+        );
+      });
     });
 
     test(
@@ -798,11 +889,6 @@ void main() {
           mode: PrescriptionMode.fixed,
           values: LoggedSet.fromValues(const <SetDimensionValue>[
             SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '60',
-              unit: TrainingUnit.kilogram,
-            ),
-            SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '5',
               unit: TrainingUnit.repetition,
@@ -860,11 +946,6 @@ void main() {
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
           values: LoggedSet.fromValues(const <SetDimensionValue>[
-            SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '100',
-              unit: TrainingUnit.kilogram,
-            ),
             SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '5',
@@ -946,11 +1027,6 @@ void main() {
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
           values: LoggedSet.fromValues(const <SetDimensionValue>[
-            SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '24',
-              unit: TrainingUnit.kilogram,
-            ),
             SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '20',

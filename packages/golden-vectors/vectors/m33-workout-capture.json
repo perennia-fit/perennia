@@ -1,7 +1,7 @@
 {
   "name": "m33-workout-capture",
   "domain": "workout-capture",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "schema": "m33-workout-capture.schema.json",
   "cases": [
     {
@@ -57,9 +57,7 @@
               {
                 "sourceSetId": "set-3",
                 "position": 2,
-                "values": {
-                  "duration": {"entered": "60", "unit": "second"}
-                },
+                "values": {"duration": {"entered": "60", "unit": "second"}},
                 "plannedRestAfterSeconds": null,
                 "comment": null,
                 "side": null,
@@ -91,10 +89,7 @@
             "prescriptions": [
               {
                 "mode": "fixed",
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
+                "values": {"reps": {"entered": "5", "unit": "repetition"}},
                 "repeat": 2,
                 "restAfterSeconds": 120
               }
@@ -105,9 +100,7 @@
             "prescriptions": [
               {
                 "mode": "fixed",
-                "values": {
-                  "duration": {"entered": "60", "unit": "second"}
-                },
+                "values": {"duration": {"entered": "60", "unit": "second"}},
                 "repeat": 1,
                 "restAfterSeconds": null
               }
@@ -133,15 +126,15 @@
         "endedAt": null,
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "workout-exercise-squat",
-            "exerciseId": "exercise-squat",
-            "exerciseName": "Back Squat",
+            "sourceWorkoutExerciseId": "workout-exercise-run",
+            "exerciseId": "exercise-run",
+            "exerciseName": "Run",
             "position": 0,
             "sets": [
               {
                 "sourceSetId": "set-entered-1",
                 "position": 0,
-                "values": {"load": {"entered": "100", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "5", "unit": "kilometer"}},
                 "plannedRestAfterSeconds": 90,
                 "comment": null,
                 "side": null,
@@ -152,7 +145,7 @@
               {
                 "sourceSetId": "set-entered-2",
                 "position": 1,
-                "values": {"load": {"entered": "100.0", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "5.0", "unit": "kilometer"}},
                 "plannedRestAfterSeconds": 90,
                 "comment": null,
                 "side": null,
@@ -166,20 +159,20 @@
         "groups": []
       },
       "expected": {
-        "suggestedName": "Back Squat",
+        "suggestedName": "Run",
         "exercises": [
           {
-            "exerciseId": "exercise-squat",
+            "exerciseId": "exercise-run",
             "prescriptions": [
               {
                 "mode": "fixed",
-                "values": {"load": {"entered": "100", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "5", "unit": "kilometer"}},
                 "repeat": 1,
                 "restAfterSeconds": 90
               },
               {
                 "mode": "fixed",
-                "values": {"load": {"entered": "100.0", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "5.0", "unit": "kilometer"}},
                 "repeat": 1,
                 "restAfterSeconds": 90
               }
@@ -198,15 +191,15 @@
         "endedAt": null,
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "workout-exercise-deadlift",
-            "exerciseId": "exercise-deadlift",
-            "exerciseName": "Deadlift",
+            "sourceWorkoutExerciseId": "workout-exercise-sled",
+            "exerciseId": "exercise-sled",
+            "exerciseName": "Sled Push",
             "position": 0,
             "sets": [
               {
                 "sourceSetId": "set-units-1",
                 "position": 0,
-                "values": {"load": {"entered": "100", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "1.609", "unit": "kilometer"}},
                 "plannedRestAfterSeconds": null,
                 "comment": null,
                 "side": null,
@@ -217,7 +210,7 @@
               {
                 "sourceSetId": "set-units-2",
                 "position": 1,
-                "values": {"load": {"entered": "220.462", "unit": "pound"}},
+                "values": {"distance": {"entered": "1", "unit": "mile"}},
                 "plannedRestAfterSeconds": null,
                 "comment": null,
                 "side": null,
@@ -231,20 +224,20 @@
         "groups": []
       },
       "expected": {
-        "suggestedName": "Deadlift",
+        "suggestedName": "Sled Push",
         "exercises": [
           {
-            "exerciseId": "exercise-deadlift",
+            "exerciseId": "exercise-sled",
             "prescriptions": [
               {
                 "mode": "fixed",
-                "values": {"load": {"entered": "100", "unit": "kilogram"}},
+                "values": {"distance": {"entered": "1.609", "unit": "kilometer"}},
                 "repeat": 1,
                 "restAfterSeconds": null
               },
               {
                 "mode": "fixed",
-                "values": {"load": {"entered": "220.462", "unit": "pound"}},
+                "values": {"distance": {"entered": "1", "unit": "mile"}},
                 "repeat": 1,
                 "restAfterSeconds": null
               }
@@ -447,9 +440,18 @@
       "expected": {
         "suggestedName": "Squat + Row",
         "exercises": [
-          {"exerciseId": "exercise-row", "prescriptions": []},
-          {"exerciseId": "exercise-squat", "prescriptions": []},
-          {"exerciseId": "exercise-carry", "prescriptions": []}
+          {
+            "exerciseId": "exercise-row",
+            "prescriptions": []
+          },
+          {
+            "exerciseId": "exercise-squat",
+            "prescriptions": []
+          },
+          {
+            "exerciseId": "exercise-carry",
+            "prescriptions": []
+          }
         ],
         "groups": []
       }
@@ -467,6 +469,175 @@
       "expected": {
         "suggestedName": "",
         "exercises": [],
+        "groups": []
+      }
+    },
+    {
+      "name": "pyramid-at-fixed-reps-merges-after-load-strip",
+      "input": {
+        "workoutId": "workout-pyramid",
+        "comment": null,
+        "startedAt": null,
+        "endedAt": null,
+        "exercises": [
+          {
+            "sourceWorkoutExerciseId": "workout-exercise-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "sets": [
+              {
+                "sourceSetId": "set-1",
+                "position": 0,
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 120,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              },
+              {
+                "sourceSetId": "set-2",
+                "position": 1,
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 120,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              },
+              {
+                "sourceSetId": "set-3",
+                "position": 2,
+                "values": {
+                  "load": {"entered": "70", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 120,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              },
+              {
+                "sourceSetId": "set-4",
+                "position": 3,
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "6", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 120,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "suggestedName": "Bench Press",
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "prescriptions": [
+              {
+                "mode": "fixed",
+                "values": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 120
+              },
+              {
+                "mode": "fixed",
+                "values": {"reps": {"entered": "6", "unit": "repetition"}},
+                "repeat": 1,
+                "restAfterSeconds": 120
+              }
+            ]
+          }
+        ],
+        "groups": []
+      }
+    },
+    {
+      "name": "load-only-exercise-captures-one-block-without-values",
+      "input": {
+        "workoutId": "workout-carry",
+        "comment": null,
+        "startedAt": null,
+        "endedAt": null,
+        "exercises": [
+          {
+            "sourceWorkoutExerciseId": "workout-exercise-hold",
+            "exerciseId": "exercise-hold",
+            "exerciseName": "Farmer Hold",
+            "position": 0,
+            "sets": [
+              {
+                "sourceSetId": "set-1",
+                "position": 0,
+                "values": {"load": {"entered": "40", "unit": "kilogram"}},
+                "plannedRestAfterSeconds": 60,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              },
+              {
+                "sourceSetId": "set-2",
+                "position": 1,
+                "values": {"load": {"entered": "45", "unit": "kilogram"}},
+                "plannedRestAfterSeconds": 60,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              },
+              {
+                "sourceSetId": "set-3",
+                "position": 2,
+                "values": {"load": {"entered": "100", "unit": "pound"}},
+                "plannedRestAfterSeconds": 60,
+                "comment": null,
+                "side": null,
+                "rpe": null,
+                "isCompleted": true,
+                "performedAt": null
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "suggestedName": "Farmer Hold",
+        "exercises": [
+          {
+            "exerciseId": "exercise-hold",
+            "prescriptions": [
+              {
+                "mode": "fixed",
+                "values": {},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          }
+        ],
         "groups": []
       }
     }

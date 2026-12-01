@@ -90,11 +90,6 @@ void main() {
         values: LoggedSet.fromValues(
           const <SetDimensionValue>[
             SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '20',
-              unit: TrainingUnit.kilogram,
-            ),
-            SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '8',
               unit: TrainingUnit.repetition,

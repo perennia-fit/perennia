@@ -36,6 +36,79 @@ void main() {
       );
     });
 
+    test('Prescription write rule rejects any load in a request', () {
+      const load = SetDimensionValue(
+        dimension: DimensionId.load,
+        entered: '60',
+        unit: TrainingUnit.kilogram,
+      );
+      const reps = SetDimensionValue(
+        dimension: DimensionId.reps,
+        entered: '10',
+        unit: TrainingUnit.repetition,
+      );
+      for (final mode in <String>['fixed', 'copyPrevious']) {
+        final result = validatePrescriptionWrite(
+          mode: mode,
+          dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+          loadMode: ExerciseLoadMode.added,
+          repeat: 3,
+          restAfterSeconds: 90,
+          values: const <SetDimensionValue>[load, reps],
+        );
+        expect(result.accepted, isFalse, reason: mode);
+        expect(result.errors, hasLength(1), reason: mode);
+        final issue = result.errors.single;
+        expect(issue.rule, 'prescription_load_forbidden', reason: mode);
+        expect(issue.field, 'values.load', reason: mode);
+        expect(issue.dimension, isNull, reason: mode);
+        expect(issue.message, 'Workout Templates hold no load.', reason: mode);
+        expect(issue.limit, 'null', reason: mode);
+      }
+
+      final repsOnly = validatePrescriptionWrite(
+        mode: 'fixed',
+        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+        loadMode: ExerciseLoadMode.added,
+        repeat: 3,
+        restAfterSeconds: 90,
+        values: const <SetDimensionValue>[reps],
+      );
+      expect(repsOnly.accepted, isTrue);
+
+      // A stored row with a load stays valid: the rule judges requests only.
+      final stored = validatePrescription(
+        mode: 'fixed',
+        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+        loadMode: ExerciseLoadMode.added,
+        repeat: 3,
+        restAfterSeconds: 90,
+        values: const <SetDimensionValue>[load, reps],
+      );
+      expect(stored.accepted, isTrue);
+    });
+
+    test('Prescription write rule reports value errors alongside the load', () {
+      final result = validatePrescriptionWrite(
+        mode: 'fixed',
+        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+        loadMode: ExerciseLoadMode.added,
+        repeat: 0,
+        restAfterSeconds: null,
+        values: const <SetDimensionValue>[
+          SetDimensionValue(
+            dimension: DimensionId.load,
+            entered: '60',
+            unit: TrainingUnit.kilogram,
+          ),
+        ],
+      );
+      expect(
+        result.errors.map((issue) => issue.rule),
+        <String>['prescription_repeat_min', 'prescription_load_forbidden'],
+      );
+    });
+
     test('Template Group hard-rejects fractional and non-finite rounds', () {
       final cases = <({num rounds, String rule})>[
         (rounds: 1.5, rule: 'template_group_rounds_integer'),
@@ -118,8 +191,13 @@ void main() {
         final expected = caseData['expected']! as Map<String, Object?>;
         final reason = caseData['name']! as String;
         final validator = caseData['validator']! as String;
+        // A `"check": "write"` case judges a request; any other case (no
+        // `check`, or `"stored"`) judges a stored row.
+        final isWrite = caseData['check'] == 'write';
         final SetValidationResult result = switch (validator) {
-          'prescription' => validatePrescription(
+          'prescription' => (isWrite
+              ? validatePrescriptionWrite
+              : validatePrescription)(
               mode: input['mode']! as String,
               dimensions: _dimensionsFrom(
                 input['dimensions']! as List<Object?>,
@@ -167,8 +245,9 @@ List<DimensionId> _dimensionsFrom(List<Object?> raw) {
       .toList(growable: false);
 }
 
+/// JSON `"load": null` (or any null value) decodes as an absent value.
 List<SetDimensionValue> _valuesFrom(Map<String, Object?> raw) {
-  return raw.entries.map((entry) {
+  return raw.entries.where((entry) => entry.value != null).map((entry) {
     final value = entry.value! as Map<String, Object?>;
     return SetDimensionValue(
       dimension: DimensionId.values.byName(entry.key),

@@ -75,6 +75,10 @@ test("capture REST writes fixed repeat-collapsed content plus collection placeme
   assert.equal(benchPrescription.payload.mode, "fixed");
   assert.equal(benchPrescription.payload.repeat, 2);
   assert.equal(benchPrescription.payload.rest_after, 90);
+  // Capture writes no load: the Sets were logged at 100 kg.
+  assert.equal(benchPrescription.payload.load_value, null);
+  assert.equal(benchPrescription.payload.load_unit, null);
+  assert.equal(benchPrescription.payload.load_entered, null);
   assert.equal("comment" in benchPrescription.payload, false);
   assert.equal("rpe" in benchPrescription.payload, false);
   assert.equal("side" in benchPrescription.payload, false);
@@ -696,6 +700,9 @@ test(
       assert.equal(capturedSquat.payload.mode, "fixed");
       assert.equal(capturedSquat.payload.repeat, 2);
       assert.equal(capturedSquat.payload.rest_after, 90);
+      assert.equal(capturedSquat.payload.load_value, null);
+      assert.equal(capturedSquat.payload.load_unit, null);
+      assert.equal(capturedSquat.payload.load_entered, null);
 
       const capturedGroupRows = await database.sql`
         select id

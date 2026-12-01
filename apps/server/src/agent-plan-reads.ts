@@ -56,6 +56,9 @@ const AgentPlanDimensionValueSchema = z
   })
   .openapi("AgentPlanDimensionValue");
 
+// A Prescription carries targets only: Workout Templates hold no load (it
+// comes from the exercise's Last Session at materialize), so there is no
+// `load` field, even when an old stored row still holds load keys.
 export const AgentPlanPrescriptionSchema = z
   .object({
     id: z.string().min(1),
@@ -64,7 +67,6 @@ export const AgentPlanPrescriptionSchema = z
     position: z.number().int(),
     repeat: z.number().int().min(1),
     restAfterSeconds: z.number().nullable(),
-    load: AgentPlanDimensionValueSchema.nullable(),
     reps: AgentPlanDimensionValueSchema.nullable(),
     duration: AgentPlanDimensionValueSchema.nullable(),
     distance: AgentPlanDimensionValueSchema.nullable(),
@@ -426,7 +428,7 @@ export const agentWorkoutTemplateListRoute = createRoute({
   tags: ["Agent Reads"],
   summary: "List the caller's Workout Templates.",
   description:
-    "Returns a cursor-paginated, projected Workout Template page with a small default field set. Use the detail operation for bounded exercises, Prescriptions, and Template Groups.",
+    "Returns a cursor-paginated, projected Workout Template page with a small default field set. Use the detail operation for bounded exercises, Prescriptions, and Template Groups. Workout Templates hold no load: a Prescription carries targets only (reps, duration, distance), and load comes from the exercise's Last Session at materialize.",
   security: [{ bearerAuth: [] }],
   request: { query: AgentWorkoutTemplateListQuerySchema },
   responses: planListResponses(
@@ -442,7 +444,7 @@ export const agentWorkoutTemplateDetailRoute = createRoute({
   tags: ["Agent Reads"],
   summary: "Get one Workout Template and its plan content.",
   description:
-    "Returns one Workout Template with ordered Template Exercises, Prescriptions, Template Groups, and members. Nested rows are explicitly capped; counts and truncation flags make the bound visible.",
+    "Returns one Workout Template with ordered Template Exercises, Prescriptions, Template Groups, and members. Nested rows are explicitly capped; counts and truncation flags make the bound visible. Workout Templates hold no load: a Prescription carries targets only (reps, duration, distance), and load comes from the exercise's Last Session at materialize.",
   security: [{ bearerAuth: [] }],
   request: {
     params: AgentWorkoutTemplateParamsSchema,
@@ -1005,7 +1007,6 @@ function prescriptionFromRow(row: OpaquePlanRow) {
     position: payloadRequiredInteger(row, "position"),
     repeat: payloadRequiredInteger(row, "repeat"),
     restAfterSeconds: payloadNullableNumber(row, "rest_after"),
-    load: dimensionValue(row, "load"),
     reps: dimensionValue(row, "reps"),
     duration: dimensionValue(row, "duration"),
     distance: dimensionValue(row, "distance"),

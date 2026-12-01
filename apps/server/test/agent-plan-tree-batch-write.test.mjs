@@ -194,6 +194,208 @@ test("agent plan-tree batch write rejects an invalid Prescription mode as a per-
   assert.deepEqual(writes, []);
 });
 
+test("agent plan-tree batch write rejects a Prescription load with prescription_load_forbidden and writes nothing", async () => {
+  // CUJ 12: Workout Templates hold no load.
+  const writes = [];
+  const nudges = [];
+  const request = fullTreeRequest({
+    idempotencyKey: "agent-plan-tree-load-forbidden",
+    prefix: "load-forbidden",
+  });
+  request.prescriptions[0].values.load = { entered: "100", unit: "kilogram" };
+  const app = createPlanTreeApp({
+    agentPlanTreeBatchWriteStore: inMemoryPlanTreeStore({ writes }),
+    syncNudgePublisher: {
+      async enqueueSyncNudge(input) {
+        nudges.push(input);
+        return { enqueued: true, jobId: "unexpected" };
+      },
+    },
+  });
+
+  const response = await postPlanTreeBatch(app, request);
+
+  assert.equal(response.status, 422);
+  const body = await response.json();
+  assert.equal(body.code, "agent_plan_tree_batch_write_failed");
+  const loadIssues = body.errors.filter(
+    (issue) => issue.rule === "prescription_load_forbidden",
+  );
+  assert.equal(loadIssues.length, 1);
+  assert.equal(loadIssues[0].entityType, "prescription");
+  assert.equal(loadIssues[0].itemIndex, 0);
+  assert.equal(loadIssues[0].entityId, request.prescriptions[0].id);
+  assert.equal(loadIssues[0].field, "values.load");
+  assert.deepEqual(writes, []);
+  assert.deepEqual(nudges, []);
+});
+
+test("agent plan-tree batch write rejects a copyPrevious Prescription load too", async () => {
+  const writes = [];
+  const request = fullTreeRequest({
+    idempotencyKey: "agent-plan-tree-load-forbidden-copy",
+    prefix: "load-forbidden-copy",
+  });
+  request.prescriptions[0].mode = "copyPrevious";
+  request.prescriptions[0].values = {
+    load: { entered: "100", unit: "kilogram" },
+  };
+  const app = createPlanTreeApp({
+    agentPlanTreeBatchWriteStore: inMemoryPlanTreeStore({ writes }),
+  });
+
+  const response = await postPlanTreeBatch(app, request);
+
+  assert.equal(response.status, 422);
+  const body = await response.json();
+  assert.equal(
+    body.errors.filter((issue) => issue.rule === "prescription_load_forbidden")
+      .length,
+    1,
+  );
+  assert.deepEqual(writes, []);
+});
+
+test("agent plan-tree batch write judges the load of a Prescription whose Exercise is not resolved, once", async () => {
+  const writes = [];
+  const request = fullTreeRequest({
+    idempotencyKey: "agent-plan-tree-load-forbidden-archived",
+    prefix: "load-forbidden-archived",
+  });
+  request.prescriptions[0].deletedAt = "2026-07-24T02:00:00.000Z";
+  request.prescriptions[0].values.load = { entered: "100", unit: "kilogram" };
+  const app = createPlanTreeApp({
+    agentPlanTreeBatchWriteStore: inMemoryPlanTreeStore({ writes }),
+  });
+
+  const response = await postPlanTreeBatch(app, request);
+
+  assert.equal(response.status, 422);
+  const body = await response.json();
+  assert.equal(
+    body.errors.filter((issue) => issue.rule === "prescription_load_forbidden")
+      .length,
+    1,
+  );
+  assert.deepEqual(writes, []);
+});
+
+test("agent plan-tree batch write accepts load: null and stores null load keys", async () => {
+  const writes = [];
+  const request = fullTreeRequest({
+    idempotencyKey: "agent-plan-tree-load-null",
+    prefix: "load-null",
+  });
+  request.prescriptions[0].values.load = null;
+  const app = createPlanTreeApp({
+    agentPlanTreeBatchWriteStore: inMemoryPlanTreeStore({ writes }),
+  });
+
+  const response = await postPlanTreeBatch(app, request);
+
+  assert.equal(response.status, 200);
+  assert.equal(writes.length, 1);
+  const payload = writes[0].rows.prescriptions[0].payload;
+  assert.equal(payload.load_value, null);
+  assert.equal(payload.load_unit, null);
+  assert.equal(payload.load_entered, null);
+  assert.equal(payload.reps_entered, "5");
+  assert.equal(payload.reps_unit, "repetition");
+});
+
+test("a stored sibling Prescription that holds a load does not block a write to its Template", async () => {
+  const writes = [];
+  const at = new Date("2026-07-20T00:00:00.000Z");
+  const templateId = "stored-load-template";
+  const templateExerciseId = "stored-load-template-exercise";
+  const references = {
+    workoutTemplates: [
+      opaquePlanRow({
+        id: templateId,
+        userId: "user-1",
+        at,
+        payload: { name: "Strength A", notes: null, focus_id: null },
+      }),
+    ],
+    templateExercises: [
+      opaquePlanRow({
+        id: templateExerciseId,
+        userId: "user-1",
+        at,
+        payload: {
+          workout_template_id: templateId,
+          exercise_id: "platform-back-squat",
+          position: 0,
+          note: null,
+        },
+      }),
+    ],
+    prescriptions: [
+      opaquePlanRow({
+        id: "stored-load-sibling",
+        userId: "user-1",
+        at,
+        payload: {
+          template_exercise_id: templateExerciseId,
+          mode: "fixed",
+          position: 0,
+          repeat: 3,
+          rest_after: null,
+          load_value: 100,
+          load_unit: "kilogram",
+          load_entered: "100",
+          reps_value: 5,
+          reps_unit: "repetition",
+          reps_entered: "5",
+          duration_value: null,
+          duration_unit: null,
+          duration_entered: null,
+          distance_value: null,
+          distance_unit: null,
+          distance_entered: null,
+        },
+      }),
+    ],
+  };
+  const request = {
+    idempotencyKey: "agent-plan-tree-stored-sibling-load",
+    workoutTemplates: [],
+    templateExercises: [],
+    prescriptions: [
+      {
+        id: "stored-load-new-prescription",
+        templateExerciseId,
+        mode: "fixed",
+        position: 1,
+        repeat: 2,
+        restAfterSeconds: null,
+        values: { reps: { entered: "8", unit: "repetition" } },
+        updatedAt: "2026-07-24T02:00:00.000Z",
+        deletedAt: null,
+      },
+    ],
+    templateGroups: [],
+    templateGroupMembers: [],
+    routines: [],
+    routineEntries: [],
+  };
+  const app = createPlanTreeApp({
+    agentPlanTreeBatchWriteStore: inMemoryPlanTreeStore({
+      writes,
+      references,
+    }),
+  });
+
+  const response = await postPlanTreeBatch(app, request);
+
+  assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+  assert.equal(writes.length, 1);
+  assert.deepEqual(
+    writes[0].rows.prescriptions.map((row) => row.id),
+    ["stored-load-new-prescription"],
+  );
+});
+
 test("plan-tree uniqueness errors identify the later request item that introduced each conflict", async () => {
   const templateId = "attribution-template";
   const duplicateExerciseRequest = {
@@ -918,14 +1120,14 @@ function exerciseFixture({
   };
 }
 
-function inMemoryPlanTreeStore({ writes, writeResult } = {}) {
+function inMemoryPlanTreeStore({ writes, writeResult, references } = {}) {
   const recordedWrites = writes ?? [];
   return {
     async readPlanTreeBatchReceipt() {
       return null;
     },
     async loadPlanTreeBatchReferences() {
-      return emptyReferences();
+      return { ...emptyReferences(), ...references };
     },
     async writePlanTreeBatch(input) {
       recordedWrites.push(input);
@@ -1019,7 +1221,6 @@ function fullTreeRequest({
         repeat: 101,
         restAfterSeconds: 120,
         values: {
-          load: { entered: "100", unit: "kilogram" },
           reps: { entered: "5", unit: "repetition" },
         },
         ...syncFields,

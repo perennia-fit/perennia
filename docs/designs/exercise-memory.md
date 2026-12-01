@@ -1,7 +1,7 @@
 # Exercise Memory
 
 *   **Author:** Leonardo Pinheiro
-*   **Status:** In Review
+*   **Status:** Current
 *   **Date:** 2026-12-01
 
 Read with: [CONTEXT.md](../../CONTEXT.md) (terms), [ARCHITECTURE.md](../../ARCHITECTURE.md)
@@ -1475,13 +1475,16 @@ Verifies: V1, V2, V4.
         null.
     *   Remove `load` from `AgentPlanPrescription` in the read.
 
-#### Item 29. `apps/server/src/agent-plan-capture.ts`, `apps/mobile/lib/domain/training/workout_capture.dart` and `apps/mobile/lib/data/repositories/workout_capture_repository.dart` (Modify)
+#### Item 29. `apps/server/src/agent-plan-capture.ts` and `apps/mobile/lib/domain/training/workout_capture.dart` (Modify)
 
 *   **Type / Scope**: Capture, in both languages.
 *   **Proposed Changes**:
     *   Strip load from each Set before `_collapseSets`, and its TS twin, merge
         adjacent Sets.
     *   Set `workoutCaptureGoldenSchemaVersion = 2`.
+    *   `apps/mobile/lib/data/repositories/workout_capture_repository.dart`
+        needs no change: it builds its content with `captureWorkout`, so it
+        inherits the strip.
 
 #### Item 30. `packages/golden-vectors/vectors/m33-workout-capture.json` and `.schema.json` (Modify)
 
@@ -1518,6 +1521,13 @@ Verifies: V1, V2, V4.
         Planned Sets after materialize, with `batchWriteAgentWorkout`
         (`agent_batch_write_workout`). If performed, they become the next
         session's memory.
+    *   `manage-plan-tree` rejects a non-null Prescription load with
+        `prescription_load_forbidden`; `load: null` is accepted.
+    *   The `materialize-workout-template`, `capture-workout-template` and
+        `update-workout-template-from-workout` paragraphs match their operation
+        descriptions: materialize fills load from the Last Session, capture
+        strips load (a pyramid at fixed reps becomes one block), and update
+        merges structure instead of replacing the Template's child content.
 
 #### Item 34. Tests for PR 3
 

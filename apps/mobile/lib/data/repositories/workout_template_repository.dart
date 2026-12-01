@@ -869,23 +869,36 @@ class WorkoutTemplateRepository {
     return _validatePrescriptionDraft(exercise, draft);
   }
 
-  /// Adds a Prescription to [templateExerciseId]. Its load is never stored:
-  /// a Workout Template plans structure and targets, and the load comes from
-  /// Exercise Memory when the Template is started
-  /// (docs/designs/exercise-memory.md, item 8).
+  /// Adds a Prescription to [templateExerciseId]. A Workout Template plans
+  /// structure and targets, and the load comes from Exercise Memory when the
+  /// Template is started (docs/designs/exercise-memory.md, section 6).
+  ///
+  /// A [draft] that holds a load is a request the shared write rule rejects
+  /// (`prescription_load_forbidden`, via
+  /// [plan_validation.validatePrescriptionWrite]): this throws and writes
+  /// nothing. The rule runs here, on the request, and not in
+  /// [_addPrescription], because the Update merge also writes through that
+  /// method from stored rows and already strips their load; stored rows are
+  /// never judged by it. The row's load columns are still written as null.
   Future<String> addPrescription(
     String templateExerciseId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
-    return _addPrescription(
-      templateExerciseId,
-      draft,
-      actor: actor,
-      batchId: batchId,
-      exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
-    );
+    return _database.transaction(() async {
+      final templateExercise =
+          await _requireActiveTemplateExerciseRow(templateExerciseId);
+      final exercise = await _requireExerciseRow(templateExercise.exerciseId);
+      _validatePrescriptionWrite(exercise, draft).throwIfRejected();
+      return _addPrescription(
+        templateExerciseId,
+        draft,
+        actor: actor,
+        batchId: batchId,
+        exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+      );
+    });
   }
 
   /// [addPrescription] with an [exercisePolicy]. Only the Update merge passes
@@ -935,19 +948,35 @@ class WorkoutTemplateRepository {
 
   /// Rewrites [prescriptionId]'s values. Its load is written as null, as in
   /// [addPrescription].
+  ///
+  /// A [draft] that holds a load is rejected by the shared write rule
+  /// (`prescription_load_forbidden`) before anything is written, and the row
+  /// is left unchanged. As in [addPrescription], the rule runs on this request
+  /// only, not in [_updatePrescription], which the Update merge also uses.
+  /// A load already stored on the row (brought back by Undo, an archive
+  /// restore or a pending sync entry) never blocks this write: the rule
+  /// judges the request, and the write replaces the stored load with null.
   Future<void> updatePrescription(
     String prescriptionId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
-    return _updatePrescription(
-      prescriptionId,
-      draft,
-      actor: actor,
-      batchId: batchId,
-      exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
-    );
+    return _database.transaction(() async {
+      final before = await _requireActivePrescriptionRow(prescriptionId);
+      final templateExercise = await _requireActiveTemplateExerciseRow(
+        before.templateExerciseId,
+      );
+      final exercise = await _requireExerciseRow(templateExercise.exerciseId);
+      _validatePrescriptionWrite(exercise, draft).throwIfRejected();
+      return _updatePrescription(
+        prescriptionId,
+        draft,
+        actor: actor,
+        batchId: batchId,
+        exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+      );
+    });
   }
 
   /// [updatePrescription] with an [exercisePolicy]; see [_addPrescription].
@@ -1866,6 +1895,24 @@ class WorkoutTemplateRepository {
       );
     }
     return _validatePrescriptionDraft(exerciseRow, draft);
+  }
+
+  /// The request-only write rule for [addPrescription] and
+  /// [updatePrescription]; see [plan_validation.validatePrescriptionWrite].
+  /// Stored-row paths use [_validatePrescriptionDraft] instead.
+  SetValidationResult _validatePrescriptionWrite(
+    ExerciseRow exerciseRow,
+    PrescriptionDraft draft,
+  ) {
+    final exercise = _exerciseFromRow(exerciseRow);
+    return plan_validation.validatePrescriptionWrite(
+      mode: draft.mode.name,
+      dimensions: exercise.type.dimensions,
+      loadMode: exercise.loadMode,
+      repeat: draft.repeat,
+      restAfterSeconds: draft.restAfter?.inSeconds,
+      values: draft.values.values.values,
+    );
   }
 
   SetValidationResult _validatePrescriptionDraft(

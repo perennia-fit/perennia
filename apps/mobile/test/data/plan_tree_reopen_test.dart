@@ -54,7 +54,7 @@ void main() {
         pressEntryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadReps(load: '80', reps: '6'),
+          values: _reps('6'),
           repeat: 3,
           restAfter: const Duration(seconds: 120),
         ),
@@ -216,13 +216,9 @@ Future<String> _createExercise(
   );
 }
 
-LoggedSet _loadReps({required String load, required String reps}) {
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
   return LoggedSet.fromValues(<SetDimensionValue>[
-    SetDimensionValue(
-      dimension: DimensionId.load,
-      entered: load,
-      unit: TrainingUnit.kilogram,
-    ),
     SetDimensionValue(
       dimension: DimensionId.reps,
       entered: reps,

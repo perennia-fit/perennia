@@ -11,7 +11,7 @@ test("agent capture matches the shared M33 Workout capture vectors", async () =>
   const vector = await readVector("m33-workout-capture.json");
 
   assert.equal(vector.domain, "workout-capture");
-  assert.equal(vector.schemaVersion, 1);
+  assert.equal(vector.schemaVersion, 2);
   for (const vectorCase of vector.cases) {
     assert.deepEqual(
       captureAgentWorkout(vectorCase.input),

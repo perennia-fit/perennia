@@ -1237,7 +1237,7 @@ export function createAgentMcpServer({
     {
       title: "List Agent Workout Templates",
       description:
-        "List a cursor-paginated, projected Workout Template page for finding reusable sessions in a training program or plan, through the same bounded read store as REST.",
+        "List a cursor-paginated, projected Workout Template page for finding reusable sessions in a training program or plan, through the same bounded read store as REST. Workout Templates hold no load: Prescriptions carry targets only, and each Planned Set's load comes from the exercise's Last Session when the Template is materialized.",
       inputSchema: AgentMcpWorkoutTemplateListInputSchema,
       outputSchema: AgentWorkoutTemplateListResponseSchema
     },
@@ -1268,7 +1268,7 @@ export function createAgentMcpServer({
     {
       title: "Get Agent Workout Template",
       description:
-        "Get one reusable-session Workout Template from a training program or plan, with explicitly capped exercises, Prescriptions, Template Groups, and members through the same read store as REST.",
+        "Get one reusable-session Workout Template from a training program or plan, with explicitly capped exercises, Prescriptions, Template Groups, and members through the same read store as REST. Workout Templates hold no load: Prescriptions carry targets only, and each Planned Set's load comes from the exercise's Last Session when the Template is materialized.",
       inputSchema: AgentMcpWorkoutTemplateDetailInputSchema,
       outputSchema: AgentWorkoutTemplateDetailResponseSchema
     },
@@ -1462,7 +1462,7 @@ export function createAgentMcpServer({
     {
       title: "Batch Write Agent Plan Tree",
       description:
-        "Validate, create, edit, restore, or archive an authored training program or plan tree of Workout Templates, Prescriptions, Groups, Routines, and Cadences as one capped atomic Activity Log batch through the same shared validators and sync rails as REST. expectedCounts rejects incomplete serialization before storage; dryRun performs the complete validation and reference-resolution pass without writing or consuming the idempotency key. Hard errors abort the request; soft warnings return per item; replay is idempotent and archive never cascades.",
+        "Validate, create, edit, restore, or archive an authored training program or plan tree of Workout Templates, Prescriptions, Groups, Routines, and Cadences as one capped atomic Activity Log batch through the same shared validators and sync rails as REST. expectedCounts rejects incomplete serialization before storage; dryRun performs the complete validation and reference-resolution pass without writing or consuming the idempotency key. Hard errors abort the request; soft warnings return per item; replay is idempotent and archive never cascades. Workout Templates hold no load: Prescriptions carry targets only, and each Planned Set's load comes from the exercise's Last Session when the Template is materialized. A Prescription whose values.load is non-null is rejected with prescription_load_forbidden; omit load or send null.",
       inputSchema: AgentMcpPlanTreeBatchWriteInputSchema,
       outputSchema: AgentPlanTreeBatchWriteResponseSchema
     },
@@ -1545,7 +1545,7 @@ export function createAgentMcpServer({
     {
       title: "Capture Agent Workout Template",
       description:
-        "Save one performed Workout as a new fixed-only reusable Workout Template for a training program or plan, optionally placing it into a Routine collection or Cadence slot. Adjacent identical Sets collapse into repeat, fact annotations are stripped, copyPrevious is never emitted, and the validator-checked mutation uses the same atomic idempotent Activity Log and sync-nudge path as REST.",
+        "Save one performed Workout as a new fixed-only reusable Workout Template for a training program or plan, optionally placing it into a Routine collection or Cadence slot. Load is stripped from every Set and never written to the Template, adjacent identical Sets collapse into repeat, fact annotations are stripped, copyPrevious is never emitted, and the validator-checked mutation uses the same atomic idempotent Activity Log and sync-nudge path as REST. Workout Templates hold no load; load comes from the exercise's Last Session when the Template is materialized.",
       inputSchema: AgentMcpPlanCaptureInputSchema,
       outputSchema: AgentPlanCaptureResponseSchema
     },

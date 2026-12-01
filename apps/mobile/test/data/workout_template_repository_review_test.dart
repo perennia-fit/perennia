@@ -62,7 +62,7 @@ void main() {
         benchEntryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadReps(load: '90', reps: '5'),
+          values: _reps('5'),
           repeat: 3,
         ),
       );
@@ -289,21 +289,6 @@ Future<String> _createExercise(
   );
 }
 
-LoggedSet _loadReps({required String load, required String reps}) {
-  return LoggedSet.fromValues(<SetDimensionValue>[
-    SetDimensionValue(
-      dimension: DimensionId.load,
-      entered: load,
-      unit: TrainingUnit.kilogram,
-    ),
-    SetDimensionValue(
-      dimension: DimensionId.reps,
-      entered: reps,
-      unit: TrainingUnit.repetition,
-    ),
-  ]);
-}
-
 Future<Map<String, Map<String, Object?>>> _templateExerciseImages(
   AppDatabase database,
   String templateId,
@@ -320,4 +305,15 @@ Future<Map<String, Map<String, Object?>>> _templateExerciseImages(
         'deleted_at': row.deletedAt?.toUtc(),
       },
   };
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

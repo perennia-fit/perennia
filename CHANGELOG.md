@@ -50,6 +50,12 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
   `updateAgentWorkoutTemplateFromWorkout` merges structure into the saved
   workout instead of replacing it; `changedExercises` lists exercises whose
   number of sets changed.
+- **Agents can no longer put a load in a Workout Template.**
+  `batchWriteAgentPlanTree` rejects a non-null Prescription `load` with
+  `prescription_load_forbidden`; `load: null` is still accepted. Workout
+  Templates hold no load, and `captureAgentWorkoutTemplate` no longer stores one.
+- **`AgentPlanPrescription.load` is removed.** Workout Template reads no longer
+  return a load on Prescriptions.
 
 ### Fixed
 

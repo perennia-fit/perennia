@@ -250,7 +250,6 @@ a row without cascading; replay the same `idempotencyKey` to retry safely.
       "repeat": 3,
       "restAfterSeconds": 120,
       "values": {
-        "load": { "entered": "100", "unit": "kilogram" },
         "reps": { "entered": "5", "unit": "repetition" }
       },
       "deletedAt": null
@@ -305,6 +304,12 @@ a row without cascading; replay the same `idempotencyKey` to retry safely.
   ]
 }
 ```
+
+Workout Templates hold no load: a Prescription's `values` carry targets for
+reps, duration and distance only. Omit `load` or send `null`; a non-null load
+is rejected with `422` and rule `prescription_load_forbidden`. Each Planned
+Set's load comes from the exercise's Last Session when the Template is
+materialized.
 
 Hard validation errors return `422` and write nothing. Soft warnings, such as
 an improbable Prescription repeat or rotating Cadence window, are attached to

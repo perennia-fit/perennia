@@ -2,9 +2,13 @@
 /// `Template Group`s, and Routine Cadences).
 ///
 /// Fixed prescription values use [validateSetValues] verbatim. Plan-specific
-/// structure adds repeat and rest-after rules. The TypeScript twin lives in
+/// structure adds repeat and rest-after rules. [validatePrescriptionWrite] adds
+/// the request-only `prescription_load_forbidden` rule on top: Workout
+/// Templates hold no load, but stored rows that still carry one stay valid (see
+/// its docstring for why the two checks differ). The TypeScript twin lives in
 /// `apps/server/src/agent-validation.ts`; both consume the shared
-/// `m33-plan-validation.json` golden vector.
+/// `m33-plan-validation.json` golden vector, whose `"check": "write"` cases run
+/// the write validator and every other case the stored-row one.
 library;
 
 import 'set_validation.dart';
@@ -148,6 +152,59 @@ SetValidationResult validatePrescription({
     warnings: List<SetValidationIssue>.unmodifiable(warnings),
   );
 }
+
+/// Validates one Prescription in a create or update request.
+///
+/// Runs [validatePrescription], then hard-rejects a request whose [values]
+/// hold a load, whatever the mode (fixed or copyPrevious), with
+/// `prescription_load_forbidden`: Workout Templates hold no load, because the
+/// Last Session supplies it (Exercise Memory). An absent load passes, and so
+/// does a JSON `null` load, which decodes as absent; that lets an agent's
+/// read-modify-write succeed.
+///
+/// This rule runs on requests only, before they merge with stored rows, and
+/// never on stored rows: not on materialize, capture, archive import, sync, or
+/// a batch write's re-check of sibling rows. Undo, archive restores and pending
+/// sync queue entries can bring an old load back onto a stored row; every
+/// reader ignores it, and one old row must not block every later write to its
+/// Template. Stored-row paths keep calling [validatePrescription].
+SetValidationResult validatePrescriptionWrite({
+  required String mode,
+  required Iterable<DimensionId> dimensions,
+  required ExerciseLoadMode loadMode,
+  required num repeat,
+  required num? restAfterSeconds,
+  required Iterable<SetDimensionValue> values,
+}) {
+  final valueList = values.toList(growable: false);
+  final base = validatePrescription(
+    mode: mode,
+    dimensions: dimensions,
+    loadMode: loadMode,
+    repeat: repeat,
+    restAfterSeconds: restAfterSeconds,
+    values: valueList,
+  );
+  if (!valueList.any((value) => value.dimension == DimensionId.load)) {
+    return base;
+  }
+  return SetValidationResult(
+    errors: List<SetValidationIssue>.unmodifiable(<SetValidationIssue>[
+      ...base.errors,
+      _prescriptionLoadForbiddenIssue,
+    ]),
+    warnings: base.warnings,
+  );
+}
+
+/// The issue [validatePrescriptionWrite] reports for a load in a request.
+const SetValidationIssue _prescriptionLoadForbiddenIssue = SetValidationIssue(
+  field: 'values.load',
+  dimension: null,
+  rule: 'prescription_load_forbidden',
+  message: 'Workout Templates hold no load.',
+  limit: 'null',
+);
 
 SetValidationIssue _repeatMinIssue() {
   return const SetValidationIssue(

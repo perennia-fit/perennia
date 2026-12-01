@@ -13612,9 +13612,6 @@
               "null"
             ]
           },
-          "load": {
-            "$ref": "#/components/schemas/AgentPlanDimensionValue"
-          },
           "reps": {
             "$ref": "#/components/schemas/AgentPlanDimensionValue"
           },
@@ -13645,7 +13642,6 @@
           "position",
           "repeat",
           "restAfterSeconds",
-          "load",
           "reps",
           "duration",
           "distance",
@@ -14981,14 +14977,7 @@
             "default": null
           },
           "values": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AgentSetValidationValues"
-              },
-              {
-                "description": "Self-describing planned values. Fixed values use the shared Set validator; copyPrevious ignores this object."
-              }
-            ]
+            "$ref": "#/components/schemas/AgentPrescriptionValues"
           },
           "updatedAt": {
             "type": "string",
@@ -15012,6 +15001,74 @@
           "position",
           "repeat"
         ]
+      },
+      "AgentPrescriptionValues": {
+        "type": "object",
+        "properties": {
+          "load": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "entered": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Raw user-entered numeric value. Must be finite, non-negative, and no more than 5 decimal places; load is stricter at 2 decimal places."
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Training unit. load: kilogram or pound; reps: repetition; duration: second; distance: kilometer or mile.",
+                "enum": [
+                  "kilogram",
+                  "pound",
+                  "repetition",
+                  "second",
+                  "kilometer",
+                  "mile"
+                ]
+              }
+            },
+            "required": [
+              "entered",
+              "unit"
+            ],
+            "description": "Not accepted: Workout Templates hold no load. Omit it or send null; a non-null load is rejected with prescription_load_forbidden. Load comes from the exercise's Last Session when the Template is materialized."
+          },
+          "reps": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSetDimensionValue"
+              },
+              {
+                "description": "Reps value. Hard reject: <0, >10000, NaN/infinity, non-integer. Soft warn: >200."
+              }
+            ]
+          },
+          "duration": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSetDimensionValue"
+              },
+              {
+                "description": "Duration value in seconds. Hard reject: <0, >86400 seconds, NaN/infinity, >5 decimals. Soft warn: >14400 seconds."
+              }
+            ]
+          },
+          "distance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSetDimensionValue"
+              },
+              {
+                "description": "Distance value. Hard reject: <0, >1000 km, NaN/infinity, >5 decimals. Soft warn: >250 km."
+              }
+            ]
+          }
+        },
+        "default": {},
+        "description": "Self-describing planned targets for reps, duration and distance; never load, since Workout Templates hold no load (it comes from the exercise's Last Session when the Template is materialized). A non-null load is rejected with prescription_load_forbidden in any mode. Fixed targets use the shared Set validator; copyPrevious ignores the targets."
       },
       "AgentPlanTreeBatchWriteTemplateGroup": {
         "type": "object",
@@ -26176,7 +26233,7 @@
           "Agent Reads"
         ],
         "summary": "List the caller's Workout Templates.",
-        "description": "Returns a cursor-paginated, projected Workout Template page with a small default field set. Use the detail operation for bounded exercises, Prescriptions, and Template Groups.",
+        "description": "Returns a cursor-paginated, projected Workout Template page with a small default field set. Use the detail operation for bounded exercises, Prescriptions, and Template Groups. Workout Templates hold no load: a Prescription carries targets only (reps, duration, distance), and load comes from the exercise's Last Session at materialize.",
         "security": [
           {
             "bearerAuth": []
@@ -26346,7 +26403,7 @@
           "Agent Reads"
         ],
         "summary": "Get one Workout Template and its plan content.",
-        "description": "Returns one Workout Template with ordered Template Exercises, Prescriptions, Template Groups, and members. Nested rows are explicitly capped; counts and truncation flags make the bound visible.",
+        "description": "Returns one Workout Template with ordered Template Exercises, Prescriptions, Template Groups, and members. Nested rows are explicitly capped; counts and truncation flags make the bound visible. Workout Templates hold no load: a Prescription carries targets only (reps, duration, distance), and load comes from the exercise's Last Session at materialize.",
         "security": [
           {
             "bearerAuth": []
@@ -27094,7 +27151,7 @@
           "Agent Writes"
         ],
         "summary": "Batch-write the authored plan tree as one Activity Log batch.",
-        "description": "Validates, creates, edits, restores, or archives Workout Templates, Template Exercises, Prescriptions, Template Groups and members, Routines, Cadences, and Routine Entries in one capped atomic request. The caller must declare expected row counts so truncated or incomplete serialization is rejected before storage, and may first submit the same request as a non-writing dry run. Client UUIDv7 ids are upserted through the ordinary sync rails; hard validation aborts the whole request, soft validation is returned per item, replay is idempotent by batch key, and archive never cascades. Template Links are intentionally created by the separate materialize operation, not by plan authoring.",
+        "description": "Validates, creates, edits, restores, or archives Workout Templates, Template Exercises, Prescriptions, Template Groups and members, Routines, Cadences, and Routine Entries in one capped atomic request. The caller must declare expected row counts so truncated or incomplete serialization is rejected before storage, and may first submit the same request as a non-writing dry run. Client UUIDv7 ids are upserted through the ordinary sync rails; hard validation aborts the whole request, soft validation is returned per item, replay is idempotent by batch key, and archive never cascades. Template Links are intentionally created by the separate materialize operation, not by plan authoring. Workout Templates hold no load: a Prescription carries targets only, a Prescription whose values.load is non-null is rejected with prescription_load_forbidden, and every written Prescription stores a null load.",
         "security": [
           {
             "bearerAuth": []
@@ -27346,7 +27403,7 @@
           "Agent Writes"
         ],
         "summary": "Capture a Workout as a new Workout Template.",
-        "description": "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+        "description": "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, load is stripped from every Set (Workout Templates hold no load; it comes from the exercise's Last Session at materialize), adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Capture writes no load. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
         "security": [
           {
             "bearerAuth": []

@@ -255,7 +255,7 @@ export const agentPlanCaptureRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Capture a Workout as a new Workout Template.",
   description:
-    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, load is stripped from every Set (Workout Templates hold no load; it comes from the exercise's Last Session at materialize), adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Capture writes no load. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -581,9 +581,10 @@ export type AgentTemplateStructureComparison = {
 /**
  * Pure TypeScript twin of Dart's `captureWorkout`.
  *
- * Input and output intentionally match m33-workout-capture.json. Only
- * self-describing values and planned rest survive; adjacent equal projections
- * collapse losslessly into fixed Prescriptions.
+ * Input and output intentionally match m33-workout-capture.json (v2). Only
+ * self-describing values and planned rest survive, and load is stripped from
+ * every Set first because Workout Templates hold no load; adjacent equal
+ * load-free projections then collapse into fixed Prescriptions.
  */
 export function captureAgentWorkout(
   snapshot: AgentWorkoutCaptureSnapshot,
@@ -634,17 +635,20 @@ export function captureAgentWorkout(
 
     const prescriptions: AgentCapturedPrescription[] = [];
     for (const set of exercise.sets) {
+      // Load is stripped before adjacent Sets merge, so a load pyramid at
+      // fixed reps becomes one block (Exercise Memory, section 6).
+      const values = withoutLoad(set.values);
       const previous = prescriptions.at(-1);
       if (
         previous !== undefined &&
-        captureValuesEqual(previous.values, set.values) &&
+        captureValuesEqual(previous.values, values) &&
         previous.restAfterSeconds === set.plannedRestAfterSeconds
       ) {
         previous.repeat += 1;
       } else {
         prescriptions.push({
           mode: "fixed",
-          values: cloneCaptureValues(set.values),
+          values,
           repeat: 1,
           restAfterSeconds: set.plannedRestAfterSeconds,
         });
