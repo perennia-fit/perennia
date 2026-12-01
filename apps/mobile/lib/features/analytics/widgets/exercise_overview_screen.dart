@@ -40,12 +40,10 @@ class ExerciseOverviewScreen extends ConsumerWidget {
     final overview = ref.watch(exerciseOverviewControllerProvider(exerciseId));
     final analytics =
         ref.watch(exerciseAnalyticsControllerProvider(exerciseId));
-    final noLoadUnit = switch (
-        ref.watch(settingsControllerProvider).value?.unitSystem ??
-            UnitSystem.metric) {
-      UnitSystem.metric => TrainingUnit.kilogram,
-      UnitSystem.imperial => TrainingUnit.pound,
-    };
+    final noLoadUnit =
+        (ref.watch(settingsControllerProvider).value?.unitSystem ??
+                UnitSystem.metric)
+            .loadUnit;
 
     return overview.when(
       data: (model) {
@@ -813,12 +811,11 @@ String _formatSet(
 }) {
   final load = set.values.load;
   final reps = set.values.reps;
-  final noLoad =
-      load == null && exercise.type.dimensions.contains(DimensionId.load);
-  final noLoadSegment = '$noLoadText ${_unitShortLabel(noLoadUnit)}';
+  final noLoad = showsNoLoad(set.values, exercise.type);
+  final noLoadLabel = noLoadSegment(noLoadText, _unitShortLabel(noLoadUnit));
   if ((load != null || noLoad) && reps != null) {
     final loadText = load == null
-        ? noLoadSegment
+        ? noLoadLabel
         : '${load.entered} ${_unitShortLabel(load.unit)}';
     return '$loadText x ${reps.entered}';
   }
@@ -829,7 +826,7 @@ String _formatSet(
     if (value != null) {
       segments.add('${value.entered} ${_unitShortLabel(value.unit)}');
     } else if (dimension == DimensionId.load) {
-      segments.add(noLoadSegment);
+      segments.add(noLoadLabel);
     }
   }
   return segments.isEmpty ? 'Completed set' : segments.join(' - ');

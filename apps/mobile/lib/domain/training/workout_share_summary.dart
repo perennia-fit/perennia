@@ -106,11 +106,9 @@ String _formatSetSummary(LoggedSetRecord set, ExerciseRecord? exercise) {
   final reps = set.values.reps;
   final duration = set.values.duration;
   final distance = set.values.distance;
-  final noLoad = load == null &&
-      exercise != null &&
-      exercise.type.dimensions.contains(DimensionId.load);
-  final noLoadText =
-      noLoad ? '\u2013 ${_unitLabel(exercise.defaultLoadUnit)}' : null;
+  final noLoadText = exercise != null && showsNoLoad(set.values, exercise.type)
+      ? noLoadSegment(noLoadPlaceholder, _unitLabel(exercise.defaultLoadUnit))
+      : null;
   if (load != null && reps != null) {
     return '${load.entered} ${_unitLabel(load.unit)} x '
         '${reps.entered} ${_unitLabel(reps.unit)}';

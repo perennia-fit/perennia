@@ -488,6 +488,27 @@ int compareMemoryCandidateSetsInPlanOrder(
   return byPosition != 0 ? byPosition : a.id.compareTo(b.id);
 }
 
+/// The placeholder a Set with no load shows in its load's place: "–"
+/// (U+2013). Plain-text formatters outside the widget tree use this; widgets
+/// use the localized `trainingNoLoadPlaceholder`, which has the same text.
+const String noLoadPlaceholder = '\u2013';
+
+/// Whether a Set with [values] renders its load as the no-load placeholder:
+/// its exercise's [type] has a load dimension and the Set has no load,
+/// because nothing was remembered for it (docs/designs/exercise-memory.md,
+/// item 9). Every Set renderer asks this one question.
+bool showsNoLoad(LoggedSet values, ExerciseType type) {
+  return values.load == null && type.hasDimension(DimensionId.load);
+}
+
+/// The text standing in for a missing load: [placeholder] followed by
+/// [unitLabel], as in "– kg". Which unit follows the dash is the caller's,
+/// per item 9: the unit setting's weight unit on surfaces that read
+/// settings, the exercise's default load unit in repository formatters.
+String noLoadSegment(String placeholder, String unitLabel) {
+  return '$placeholder $unitLabel';
+}
+
 bool _orderedListEquals<T>(List<T> left, List<T> right) {
   if (left.length != right.length) {
     return false;

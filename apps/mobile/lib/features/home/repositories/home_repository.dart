@@ -1262,9 +1262,12 @@ String _formatSet(LoggedSetRecord set, ExerciseRecord? exercise) {
     return '$exerciseName - ${load.entered} ${_unitLabel(load.unit)} x '
         '${reps.entered}';
   }
-  if (exercise != null && exercise.type.dimensions.contains(DimensionId.load)) {
-    return '$exerciseName - \u2013 ${_unitLabel(exercise.defaultLoadUnit)} x '
-        '${reps.entered}';
+  if (exercise != null && showsNoLoad(set.values, exercise.type)) {
+    final noLoad = noLoadSegment(
+      noLoadPlaceholder,
+      _unitLabel(exercise.defaultLoadUnit),
+    );
+    return '$exerciseName - $noLoad x ${reps.entered}';
   }
   return exerciseName;
 }

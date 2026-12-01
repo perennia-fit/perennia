@@ -3836,13 +3836,14 @@ String _formatSet(
 }) {
   final load = set.values.load;
   final reps = set.values.reps;
-  final noLoad =
-      load == null && exercise.type.dimensions.contains(DimensionId.load);
-  final noLoadSegment = '${noLoadText ?? l10n.trainingNoLoadPlaceholder} '
-      '${_unitShortLabel(l10n, noLoadUnit)}';
+  final noLoad = showsNoLoad(set.values, exercise.type);
+  final noLoadLabel = noLoadSegment(
+    noLoadText ?? l10n.trainingNoLoadPlaceholder,
+    _unitShortLabel(l10n, noLoadUnit),
+  );
   if ((load != null || noLoad) && reps != null) {
     final loadText = load == null
-        ? noLoadSegment
+        ? noLoadLabel
         : '${load.entered} ${_unitShortLabel(l10n, load.unit)}';
     return '$loadText x ${reps.entered}';
   }
@@ -3853,7 +3854,7 @@ String _formatSet(
     if (value != null) {
       segments.add(_formatDimensionValue(l10n, value));
     } else if (dimension == DimensionId.load) {
-      segments.add(noLoadSegment);
+      segments.add(noLoadLabel);
     }
   }
 
@@ -4003,10 +4004,7 @@ String _formatEnteredNumber(num value) {
 
 TrainingUnit _defaultUnitFor(DimensionId dimension, UnitSystem unitSystem) {
   return switch (dimension) {
-    DimensionId.load => switch (unitSystem) {
-        UnitSystem.metric => TrainingUnit.kilogram,
-        UnitSystem.imperial => TrainingUnit.pound,
-      },
+    DimensionId.load => unitSystem.loadUnit,
     DimensionId.reps => TrainingUnit.repetition,
     DimensionId.duration => TrainingUnit.second,
     DimensionId.distance => switch (unitSystem) {
