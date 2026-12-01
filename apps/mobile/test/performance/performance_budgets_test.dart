@@ -2,7 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
-import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/drift.dart'
+    show
+        ApplyInterceptor,
+        QueryExecutor,
+        QueryInterceptor,
+        Value,
+        driftRuntimeOptions;
+import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -466,15 +473,141 @@ void main() {
       expect(overview?.groups, hasLength(fixture.workouts.length));
     });
 
+    test(
+        'materializing a 10-exercise Template over 50k Sets stays under '
+        '300 ms', () async {
+      final database = AppDatabase.inMemory();
+      addTearDown(database.close);
+      final repositories = TrainingRepositories(database);
+      final fixture = await seedLargeExerciseOverviewHistoryFixture(database);
+      final exerciseIds = <String>[
+        fixture.exercise.id,
+        for (var index = 1; index < materializeTemplateExerciseCount; index++)
+          await repositories.exercises.create(
+            ExerciseDraft(
+              name: 'Memory exercise $index',
+              type: ExerciseType(const <DimensionId>[
+                DimensionId.load,
+                DimensionId.reps,
+              ]),
+              defaultLoadUnit: TrainingUnit.kilogram,
+            ),
+          ),
+      ];
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Ten exercises'),
+      );
+      for (final exerciseId in exerciseIds) {
+        final templateExerciseId = await repositories.workoutTemplates
+            .addExercise(templateId, exerciseId);
+        await repositories.workoutTemplates.addPrescription(
+          templateExerciseId,
+          PrescriptionDraft(
+            mode: PrescriptionMode.fixed,
+            values: _reps('8'),
+            repeat: 3,
+          ),
+        );
+      }
+      final now = fixture.workouts.last.startedAt.add(const Duration(days: 7));
+
+      // The fastest of three materializes: the transaction's own cost, not a
+      // stall from another test file running on the host at the same time.
+      Duration? fastest;
+      for (var run = 0; run < 3; run += 1) {
+        final stopwatch = Stopwatch()..start();
+        final result = await repositories.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: templateId),
+          now: now.add(Duration(minutes: run)),
+        );
+        stopwatch.stop();
+
+        final sets = await repositories.sets.listActiveForWorkout(
+          result.workoutId,
+        );
+        expect(sets, hasLength(materializeTemplateExerciseCount * 3));
+        expect(
+          sets
+              .where((set) => set.exerciseId == fixture.exercise.id)
+              .every((set) => set.values.load != null),
+          isTrue,
+          reason: 'Bench Press remembers its Last Session.',
+        );
+        if (fastest == null || stopwatch.elapsed < fastest) {
+          fastest = stopwatch.elapsed;
+        }
+      }
+      expect(
+        fastest,
+        lessThan(materializeTemplateBudget),
+        reason: 'Starting a Template must not keep the lifter waiting.',
+      );
+    });
+
+    test(
+        'resolving an exercise\'s first-Set values over 50k Sets stays under '
+        '100 ms', () async {
+      final database = AppDatabase.inMemory();
+      addTearDown(database.close);
+      final repositories = TrainingRepositories(database);
+      final fixture = await seedLargeExerciseOverviewHistoryFixture(database);
+      final workoutId = await repositories.workoutSessions.create(
+        WorkoutSessionDraft(
+          startedAt:
+              fixture.workouts.last.startedAt.add(const Duration(days: 7)),
+          timezone: 'UTC',
+        ),
+      );
+
+      // The fastest of three reads: the query's own cost, not a stall from
+      // another test file running on the host at the same time.
+      Duration? fastest;
+      for (var run = 0; run < 3; run += 1) {
+        final stopwatch = Stopwatch()..start();
+        final first = await repositories.sets.resolveFirstSetValues(
+          workoutId,
+          fixture.exercise.id,
+        );
+        stopwatch.stop();
+        expect(
+          first?.values.load,
+          isNotNull,
+          reason: 'Bench Press remembers its Last Session.',
+        );
+        if (fastest == null || stopwatch.elapsed < fastest) {
+          fastest = stopwatch.elapsed;
+        }
+      }
+      expect(
+        fastest,
+        lessThan(exerciseOpenMemoryBudget),
+        reason: 'Opening an exercise must not keep the lifter waiting.',
+      );
+    });
+
     testWidgets('Log set confirms optimistically within one frame', (
       tester,
     ) async {
-      final database = AppDatabase.inMemory();
+      final memoryReads = _MemoryQueryCounter();
+      final database = AppDatabase(
+        NativeDatabase.memory().interceptWith(memoryReads),
+      );
       addTearDown(database.close);
       final repositories = TrainingRepositories(database);
       final workoutExerciseId = await tester.runAsync(
         () => _createWorkoutExercise(repositories),
       );
+      // The counter sees the memory query when it runs.
+      await tester.runAsync(() async {
+        final workoutExercise =
+            await repositories.workoutExercises.getById(workoutExerciseId!);
+        await repositories.sets.resolveFirstSetValues(
+          workoutExercise!.workoutId,
+          workoutExercise.exerciseId,
+        );
+      });
+      expect(memoryReads.count, 1);
+      memoryReads.count = 0;
 
       await _pumpTrainingScreen(tester, repositories, workoutExerciseId!);
       await tester.enterText(
@@ -504,6 +637,9 @@ void main() {
         ),
       );
       expect(sets, hasLength(1));
+      // Memory lives in the stored Planned Sets: Log set never re-derives it
+      // (docs/designs/exercise-memory.md, CUJ 8).
+      expect(memoryReads.count, 0);
 
       await _tearDownTrainingScreen(tester);
     });
@@ -628,6 +764,25 @@ void main() {
       }
     });
   });
+}
+
+/// Counts Exercise Memory reads (`LoggedSetRepository.rememberSetsFor`) by
+/// their first query, the only select that reads the `memory_workout`
+/// column; it runs once per read.
+class _MemoryQueryCounter extends QueryInterceptor {
+  var count = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) {
+    if (statement.contains('memory_workout')) {
+      count += 1;
+    }
+    return super.runSelect(executor, statement, args);
+  }
 }
 
 Future<String> _createWorkoutExercise(TrainingRepositories repositories) async {
@@ -959,4 +1114,15 @@ List<String> _syntheticOpenFoodFactsLines(int count) {
     );
   }
   return (protocols: protocols, doses: doses, from: from, to: to);
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

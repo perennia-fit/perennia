@@ -4,6 +4,12 @@
 *   **Status:** Current
 *   **Date:** 2026-11-02
 
+> **Revised by [Exercise Memory](exercise-memory.md).** Planned Sets now take
+> each set's load, and every value the plan gives no target, from the
+> exercise's Last Session by Set Ordinal; a Planned Set with nothing
+> remembered has no load at all rather than a planned zero. The passages below
+> that this changes are amended in place.
+
 --------------------------------------------------------------------------------
 
 ## Overview
@@ -24,9 +30,11 @@ This spec makes the plan drive the Track form. The first incomplete Set of the
 exercise is the **Current Set**; the form shows its values; one **Log set**
 action fills that Set, marks it complete, starts its rest and, in a superset,
 moves to the next exercise of the round. A weight changed while logging
-carries to the later planned Sets that had the same planned weight, and a
-value logged over a planned zero (reps, time or distance a Template couldn't
-know yet) fills the later planned zeros, so a missing value is typed once. A changed rest sticks, and is remembered for the
+carries to the later planned Sets that had the same planned weight, a weight
+logged on a Planned Set with no load fills the later Planned Sets with no load,
+and a value logged over a planned zero (reps, time or distance nothing
+remembered) fills the later planned zeros, so a missing value is typed once
+([Exercise Memory](exercise-memory.md)). A changed rest sticks, and is remembered for the
 exercise through the Sets themselves. The Workout screen, Navigation Panel and
 Today show what is done and what is current; starting from Up next opens a
 preview first; and an exercise can be replaced inside a Workout.
@@ -93,9 +101,10 @@ and are not part of this spec. This spec assumes it has merged, with this API:
 *   Logging a repeat planned Set stays at most two taps: open the exercise,
     **Log set**.
 *   A weight changed while logging carries to the later planned Sets that had
-    the same planned weight, and a value logged over a planned zero rep,
-    duration or distance fills the later planned zeros, so a missing value is
-    typed once.
+    the same planned weight, a weight logged where the Planned Set had no load
+    fills the later Planned Sets with no load, and a value logged over a
+    planned zero rep, duration or distance fills the later planned zeros, so a
+    missing value is typed once.
 *   A changed rest sticks for the rest of the exercise in this Workout and is
     remembered for the exercise next time, with no new stored field.
 *   Supersets advance through the round after every logged Set.
@@ -119,10 +128,10 @@ and are not part of this spec. This spec assumes it has merged, with this API:
     Group's `rounds`; this spec does not change that (Open Question 1). Rounds
     in a Workout are derived from Set counts.
 *   **Unifying the two "last session" lookups** (copy-previous at Materialize
-    against the form's prefill). With this spec the form shows the plan
-    whenever there is one, so the disagreement no longer shows on the same
-    screen; unifying them changes Materialize and its golden vectors and is
-    separate work.
+    against the form's prefill). Out of scope here, and since done by
+    [Exercise Memory](exercise-memory.md): one golden-vectored rule
+    (`rememberSets`, `plannedValuesFor`) now serves Materialize, Replace, Add
+    round and the form's first Set.
 *   **The History and Graph tabs** that AGENTS.md describes for the Training
     Screen. They are not built today and stay out of scope.
 *   **Discarding a started Workout**, a default-rest setting, rest timers for
@@ -193,7 +202,10 @@ otherwise.
 ### CUJ 4a: A placeholder from copy-previous
 
 *   **Given** Pull-Up (reps only) planned "3 × copy previous" and never done,
-    so Materialize planned 3 × 0 reps,
+    so Materialize planned 3 × 0 reps (with [Exercise Memory](exercise-memory.md)
+    this is the case only when there is no Last Session; a load exercise
+    never done instead gets Planned Sets with no load, which the load rule
+    below fills the same way),
 *   **When** the user logs Set 1 at 8 reps,
 *   **Then** Sets 2 and 3 show 8 reps, and the next **Log set** needs no
     typing.
@@ -284,8 +296,8 @@ otherwise.
     Incline Machine Press,
 *   **Then** the order reads Pull-Up, Incline Machine Press, Incline Press; the
     superset is [Pull-Up, Incline Machine Press]; Incline Machine Press holds
-    two planned Sets with the old planned rests and its own last performed
-    values; Incline Press keeps its performed Set outside the superset; and the
+    two planned Sets with the old planned rests and values from its own Last
+    Session, by Set Ordinal ([Exercise Memory](exercise-memory.md)); Incline Press keeps its performed Set outside the superset; and the
     screen shows Incline Machine Press with "Replaced · Undo".
 
 ### CUJ 14: The app is killed mid-exercise
@@ -446,6 +458,10 @@ values and `R` the form's rest.
     `L`'s stored load (same `entered` text and same unit counts as equal;
     `SetDimensionValue` equality). Then every later Planned Set `P` whose load
     equals `L`'s stored load takes `V`'s load.
+*   **Absent load** ([Exercise Memory](exercise-memory.md)). When `L` had no
+    load and `V` has one, every later Planned Set `P` with no load takes
+    `V`'s load. The load rule above compares two stored loads and does nothing
+    when `L`'s is absent.
 *   **Placeholders.** For each of reps, duration and distance the exercise
     records: only when `L`'s stored value is a **planned zero** (its `entered`
     text parses to the number zero) and `V`'s value differs. Then every later
@@ -463,8 +479,8 @@ happened in it. Carrying load by its planned value fixes the missing weight
 (CUJ 2) without lowering a plan after a missed rep (CUJ 3), and works for a
 pyramid, whose reps differ but whose planned load is the same (CUJ 4). A
 planned zero for reps, duration or distance is never a real target: it is what
-Materialize writes for a copy-previous Prescription with no history
-(`zeroLoggedSetFor`), or a Template value not filled in yet. So a value logged
+Materialize writes when the plan gives no target and the Last Session has
+none (`plannedValuesFor`'s placeholder), or a Template value not filled in yet. So a value logged
 over it fills the later planned zeros (CUJ 4a), while a missed rep against a
 real target (5, not 0) still carries nothing. Load keeps its own rule because
 0 kg is a real load (body weight with nothing added).
@@ -622,9 +638,8 @@ Other writes reuse what exists, each under the batch id the screen passes:
     shows a whole round at once. Each draft copies the exercise's last Set's
     values and `plannedRestAfter`. For an exercise with no Sets: Add set uses the form's
     values and, when changed, its rest; Add round uses
-    `findLatestPriorForExercise` for that member before this Workout, or else
-    `zeroLoggedSetFor(its dimensions, its defaultLoadUnit)`, with no planned
-    rest. Add round does this for every member, under one batch id. The
+    Set Ordinal 1 from `resolveFirstSetValues` for that member (its Last
+    Session, [Exercise Memory](exercise-memory.md)), with no planned rest. Add round does this for every member, under one batch id. The
     screen stays on the open exercise; its Current Set is recomputed.
 *   **Remove a planned Set:** `softDelete`, under its own batch id, shown with
     Undo.
@@ -811,8 +826,10 @@ becomes false.
 
 **With no Current Set and nothing selected**, the form keeps the values last
 logged on this exercise in this visit, in the units they were logged in, or
-else takes the prefill from the previous Workout (as today), with `formUnits`
-from the unit setting; comment and RPE clear and side alternates after each
+else, when the exercise has no Sets in this Workout, takes Set Ordinal 1 from
+`resolveFirstSetValues` ([Exercise Memory](exercise-memory.md)) in its stored
+units, a `"0"` placeholder showing as an empty field, or else the exercise's
+last Set in this Workout; comment and RPE clear and side alternates after each
 Log set, as Save set does today; Rest after shows the rest for a new Set.
 Until the Workout's Sets stream first emits, the screen shows no rows and no
 form, so the form never loads against a plan it has not seen.
@@ -907,7 +924,8 @@ as Log set does; Update mode stays.
     trailing ▶ starts.
 *   **Preview.** `TemplatePickerPreviewSheet` shows, under each exercise name,
     one line per Prescription in the template editor's existing format
-    ("3 × (60 kg · 10 reps, Rest after 90 sec)", "3 × (Copy previous values)"),
+    (now "3 × 10 reps, Rest after 90 sec" and "3 sets · Copy previous
+    values", with no load: [Exercise Memory](exercise-memory.md) item 11),
     by moving `_prescriptionSummary` from `workout_template_editor_screen.dart`
     to a shared `prescription_summary.dart` used by both. Members of a Template
     Group sit under a header with the group's name (no round count; Open
@@ -938,9 +956,10 @@ call them. With `old` the Workout Exercise:
     position): one write, no group reconciliation.
 4.  For each Planned Set of `old`, in order: soft-delete it and create a
     Planned Set for the new Exercise with the same `position` and
-    `plannedRestAfter`, and values from `findLatestPriorForExercise` for the
-    new Exercise before this Workout (dimensions matching its Exercise Type),
-    or else `zeroLoggedSetFor(the new type's dimensions, its defaultLoadUnit)`.
+    `plannedRestAfter`. The values come from the new Exercise's Last Session
+    by Set Ordinal: the moved Planned Sets are one block with no targets, of
+    the old Planned Set count, passed to `rememberSets` and `plannedValuesFor`
+    ([Exercise Memory](exercise-memory.md)).
 5.  If `old` has no Performed Set, soft-delete `old` (one write; its Sets are
     already handled in step 4 and it has no group membership left).
 
@@ -975,6 +994,10 @@ exercise and Remove, Replace is offered on a finished Workout too.
 ### Agent surface
 
 *   **No contract change.** No new operation, schema or field.
+*   **Materialize.** `materializeAgentWorkoutTemplate` runs the same
+    `rememberSets` and `plannedValuesFor` as the app, so an agent's Planned
+    Sets take each set's load from the Last Session, set by set
+    ([Exercise Memory](exercise-memory.md)).
 *   **Logging.** An Agent already writes complete Sets through
     `batchWriteAgentWorkout`, including `isCompleted`, `plannedRestAfter` and
     `performedAt`. The Current Set, carry-forward and the Remembered Rest are

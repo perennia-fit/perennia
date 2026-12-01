@@ -41,7 +41,7 @@ test("workout capture publishes its versioned language-neutral schema", async ()
   );
 
   assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
-  assert.equal(schema.properties.schemaVersion.const, 1);
+  assert.equal(schema.properties.schemaVersion.const, 2);
   assert.equal(vector.schemaVersion, schema.properties.schemaVersion.const);
   assert.equal(vector.schema, "m33-workout-capture.schema.json");
 });

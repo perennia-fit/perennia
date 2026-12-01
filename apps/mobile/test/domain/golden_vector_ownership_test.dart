@@ -31,6 +31,7 @@ const Map<String, String> _dartRunnerByDomain = <String, String>{
   'workout-capture': 'test/domain/workout_capture_golden_test.dart',
   'plan-divergence': 'test/domain/template_divergence_golden_test.dart',
   'template-materialize': 'test/domain/template_materialize_golden_test.dart',
+  'exercise-memory': 'test/domain/exercise_memory_golden_test.dart',
   'routine-up-next': 'test/domain/routine_up_next_golden_test.dart',
   'training-progress': 'test/domain/training_progress_golden_test.dart',
   'progress-measure': 'test/domain/progress_measure_golden_test.dart',

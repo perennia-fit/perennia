@@ -4,30 +4,26 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:perennia/domain/training/template_divergence.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
-import 'package:perennia/domain/training/workout_capture.dart';
 
 void main() {
-  group('Template divergence + Update', () {
+  group('Template divergence + Update merge', () {
     test('matches the shared plan-divergence golden vectors', () async {
       final vector = jsonDecode(
         await _vectorFile('m34-plan-divergence.json').readAsString(),
       ) as Map<String, Object?>;
       expect(vector['domain'], 'plan-divergence');
+      expect(templateDivergenceGoldenSchemaVersion, 2);
       expect(vector['schemaVersion'], templateDivergenceGoldenSchemaVersion);
       expect(vector['schema'], 'm34-plan-divergence.schema.json');
 
-      for (final caseObject in vector['cases']! as List<Object?>) {
+      final cases = vector['cases']! as List<Object?>;
+      expect(cases, isNotEmpty);
+      for (final caseObject in cases) {
         final caseData = caseObject! as Map<String, Object?>;
         final reason = caseData['name']! as String;
-        final template = _templateFrom(
-          caseData['template']! as Map<String, Object?>,
-        );
-        final workout = _workoutFrom(
-          caseData['workout']! as Map<String, Object?>,
-        );
-        final comparison = compareTemplateToWorkout(
-          template: template,
-          workout: workout,
+        final comparison = mergeStructureIntoTemplate(
+          _templateFrom(caseData['template']! as Map<String, Object?>),
+          _workoutFrom(caseData['workout']! as Map<String, Object?>),
         );
         final expected = caseData['expected']! as Map<String, Object?>;
 
@@ -37,26 +33,29 @@ void main() {
           reason: reason,
         );
         expect(
-          _updatedContentToJson(comparison.updatedContent),
-          expected['updatedContent'],
+          _mergePlanToJson(comparison.mergePlan),
+          expected['mergePlan'],
           reason: reason,
         );
       }
     });
 
     test(
-        'a template materialized and performed unchanged is zero divergence '
-        'by construction, including copy-previous', () {
-      final template = TemplateContentSnapshot(
+        'a Template materialized and performed unchanged is zero divergence, '
+        'including copy-previous and memory loads', () {
+      final template = TemplateMergeSnapshot(
         exercises: [
-          TemplateDivergenceExerciseSnapshot(
+          TemplateMergeEntry(
+            entryId: 'entry-squat',
             exerciseId: 'exercise-squat',
             exerciseName: 'Squat',
+            position: 0,
             prescriptions: [
-              TemplateDivergencePrescriptionSnapshot(
+              TemplateMergePrescription(
+                id: 'rx-squat',
+                position: 0,
                 mode: TemplateDivergencePrescriptionMode.copyPrevious,
-                // Storage never carries values for copy-previous.
-                values: LoggedSet.completion(),
+                targets: LoggedSet.completion(),
                 repeat: 2,
                 restAfter: const Duration(seconds: 120),
               ),
@@ -65,33 +64,19 @@ void main() {
         ],
         groups: const [],
       );
-      final resolvedValues = LoggedSet.fromValues(const [
-        SetDimensionValue(
-          dimension: DimensionId.load,
-          entered: '80',
-          unit: TrainingUnit.kilogram,
-        ),
-      ]);
-      final workout = WorkoutCaptureSnapshot(
-        workoutId: 'workout-x',
+      final workout = WorkoutStructure(
         exercises: [
-          WorkoutCaptureExerciseSnapshot(
-            sourceWorkoutExerciseId: 'we-squat',
+          WorkoutStructureExercise(
             exerciseId: 'exercise-squat',
             exerciseName: 'Squat',
-            position: 0,
             sets: [
-              WorkoutCaptureSetSnapshot(
-                sourceSetId: 'set-1',
-                position: 0,
-                values: resolvedValues,
+              WorkoutStructureSet(
+                values: _values(load: '80', reps: '5'),
                 plannedRestAfter: const Duration(seconds: 120),
               ),
-              WorkoutCaptureSetSnapshot(
-                sourceSetId: 'set-2',
-                position: 1,
-                values: resolvedValues,
-                plannedRestAfter: const Duration(seconds: 120),
+              WorkoutStructureSet(
+                values: _values(load: '85', reps: '4'),
+                plannedRestAfter: null,
               ),
             ],
           ),
@@ -99,46 +84,109 @@ void main() {
         groups: const [],
       );
 
-      final comparison = compareTemplateToWorkout(
-        template: template,
-        workout: workout,
-      );
+      final comparison = mergeStructureIntoTemplate(template, workout);
 
       expect(comparison.divergence.hasDivergence, isFalse);
-      expect(
-        comparison.updatedContent.exercises.single.prescriptions.single.mode,
-        TemplateDivergencePrescriptionMode.copyPrevious,
+      expect(comparison.mergePlan.ops, isEmpty);
+    });
+
+    test('a Prescription built from a stored load drops it', () {
+      final prescription = TemplateMergePrescription(
+        id: 'rx-bench',
+        position: 0,
+        mode: TemplateDivergencePrescriptionMode.fixed,
+        targets: _values(load: '100', reps: '5'),
+        repeat: 3,
+        restAfter: null,
       );
+
+      expect(prescription.targets, _values(reps: '5'));
+    });
+
+    test('an appended entry never carries a load', () {
+      final comparison = mergeStructureIntoTemplate(
+        TemplateMergeSnapshot(exercises: const [], groups: const []),
+        WorkoutStructure(
+          exercises: [
+            WorkoutStructureExercise(
+              exerciseId: 'exercise-carry',
+              exerciseName: 'Farmer Carry',
+              sets: [
+                WorkoutStructureSet(
+                  values: _values(load: '40'),
+                  plannedRestAfter: null,
+                ),
+                WorkoutStructureSet(
+                  values: _values(load: '50'),
+                  plannedRestAfter: null,
+                ),
+              ],
+            ),
+          ],
+          groups: const [],
+        ),
+      );
+
+      final append = comparison.mergePlan.ops.single as AppendEntry;
+      expect(append.blocks, hasLength(1));
+      expect(append.blocks.single.targets, LoggedSet.completion());
+      expect(append.blocks.single.repeat, 2);
     });
   });
 }
 
-TemplateContentSnapshot _templateFrom(Map<String, Object?> raw) {
-  return TemplateContentSnapshot(
-    exercises: (raw['exercises']! as List<Object?>).map((exerciseObject) {
-      final exercise = exerciseObject! as Map<String, Object?>;
-      return TemplateDivergenceExerciseSnapshot(
-        exerciseId: exercise['exerciseId']! as String,
-        exerciseName: exercise['exerciseName']! as String,
-        prescriptions:
-            (exercise['prescriptions']! as List<Object?>).map((raw) {
+LoggedSet _values({String? load, String? reps}) {
+  return LoggedSet.fromValues([
+    if (load != null)
+      SetDimensionValue(
+        dimension: DimensionId.load,
+        entered: load,
+        unit: TrainingUnit.kilogram,
+      ),
+    if (reps != null)
+      SetDimensionValue(
+        dimension: DimensionId.reps,
+        entered: reps,
+        unit: TrainingUnit.repetition,
+      ),
+  ]);
+}
+
+Duration? _seconds(Object? raw) {
+  return raw == null ? null : Duration(seconds: raw as int);
+}
+
+TemplateMergeSnapshot _templateFrom(Map<String, Object?> raw) {
+  return TemplateMergeSnapshot(
+    exercises: (raw['exercises']! as List<Object?>).map((entryObject) {
+      final entry = entryObject! as Map<String, Object?>;
+      return TemplateMergeEntry(
+        entryId: entry['entryId']! as String,
+        exerciseId: entry['exerciseId']! as String,
+        exerciseName: entry['exerciseName']! as String,
+        position: entry['position']! as int,
+        prescriptions: (entry['prescriptions']! as List<Object?>).map((raw) {
           final prescription = raw! as Map<String, Object?>;
-          final restSeconds = prescription['restAfterSeconds'] as int?;
-          return TemplateDivergencePrescriptionSnapshot(
+          return TemplateMergePrescription(
+            id: prescription['id']! as String,
+            position: prescription['position']! as int,
             mode: _modeFrom(prescription['mode']! as String),
-            values: _loggedSetFrom(
-              prescription['values']! as Map<String, Object?>,
+            targets: _loggedSetFrom(
+              prescription['targets']! as Map<String, Object?>,
             ),
             repeat: prescription['repeat']! as int,
-            restAfter:
-                restSeconds == null ? null : Duration(seconds: restSeconds),
+            restAfter: _seconds(prescription['restAfterSeconds']),
           );
         }),
       );
     }),
     groups: (raw['groups']! as List<Object?>).map((groupObject) {
       final group = groupObject! as Map<String, Object?>;
-      return TemplateDivergenceGroupSnapshot(
+      return TemplateMergeGroup(
+        id: group['id']! as String,
+        name: group['name']! as String,
+        colorHex: group['colorHex']! as String,
+        rounds: group['rounds']! as int,
         memberExerciseIds:
             (group['memberExerciseIds']! as List<Object?>).cast<String>(),
       );
@@ -146,40 +194,29 @@ TemplateContentSnapshot _templateFrom(Map<String, Object?> raw) {
   );
 }
 
-WorkoutCaptureSnapshot _workoutFrom(Map<String, Object?> raw) {
-  return WorkoutCaptureSnapshot(
-    workoutId: raw['workoutId']! as String,
+WorkoutStructure _workoutFrom(Map<String, Object?> raw) {
+  return WorkoutStructure(
     exercises: (raw['exercises']! as List<Object?>).map((exerciseObject) {
       final exercise = exerciseObject! as Map<String, Object?>;
-      return WorkoutCaptureExerciseSnapshot(
-        sourceWorkoutExerciseId:
-            exercise['sourceWorkoutExerciseId']! as String,
+      return WorkoutStructureExercise(
         exerciseId: exercise['exerciseId']! as String,
         exerciseName: exercise['exerciseName']! as String,
-        position: exercise['position']! as int,
         sets: (exercise['sets']! as List<Object?>).map((setObject) {
           final set = setObject! as Map<String, Object?>;
-          final restSeconds = set['plannedRestAfterSeconds'] as int?;
-          return WorkoutCaptureSetSnapshot(
-            sourceSetId: set['sourceSetId']! as String,
-            position: set['position']! as int,
+          return WorkoutStructureSet(
             values: _loggedSetFrom(set['values']! as Map<String, Object?>),
-            plannedRestAfter:
-                restSeconds == null ? null : Duration(seconds: restSeconds),
+            plannedRestAfter: _seconds(set['plannedRestAfterSeconds']),
           );
         }),
       );
     }),
     groups: (raw['groups']! as List<Object?>).map((groupObject) {
       final group = groupObject! as Map<String, Object?>;
-      return WorkoutCaptureGroupSnapshot(
-        sourceGroupId: group['sourceGroupId']! as String,
+      return WorkoutStructureGroup(
         name: group['name']! as String,
         colorHex: group['colorHex']! as String,
-        position: group['position']! as int,
-        memberSourceWorkoutExerciseIds:
-            (group['memberSourceWorkoutExerciseIds']! as List<Object?>)
-                .cast<String>(),
+        memberExerciseIds:
+            (group['memberExerciseIds']! as List<Object?>).cast<String>(),
       );
     }),
   );
@@ -227,30 +264,54 @@ Map<String, Object?> _exerciseRefToJson(TemplateDivergenceExerciseRef ref) {
   };
 }
 
-Map<String, Object?> _updatedContentToJson(TemplateUpdateContent content) {
-  return <String, Object?>{
-    'exercises': content.exercises.map((exercise) {
-      return <String, Object?>{
-        'exerciseId': exercise.exerciseId,
-        'prescriptions': exercise.prescriptions.map((prescription) {
-          return <String, Object?>{
-            'mode': prescription.mode.name,
-            'values': _loggedSetToJson(prescription.values),
-            'repeat': prescription.repeat,
-            'restAfterSeconds': prescription.restAfter?.inSeconds,
-          };
-        }).toList(),
-      };
-    }).toList(),
-    'groups': content.groups.map((group) {
-      return <String, Object?>{
-        'name': group.name,
-        'colorHex': group.colorHex,
-        'rounds': TemplateUpdateGroupContent.rounds,
-        'memberExerciseIndexes': group.memberExerciseIndexes,
-      };
-    }).toList(),
-  };
+List<Map<String, Object?>> _mergePlanToJson(TemplateMergePlan plan) {
+  return [
+    for (final op in plan.ops)
+      switch (op) {
+        GrowRepeat() => <String, Object?>{
+            'op': 'growRepeat',
+            'entryId': op.entryId,
+            'prescriptionId': op.prescriptionId,
+            'n': op.n,
+          },
+        ShrinkFromEnd() => <String, Object?>{
+            'op': 'shrinkFromEnd',
+            'entryId': op.entryId,
+            'n': op.n,
+          },
+        RemoveEntry() => <String, Object?>{
+            'op': 'removeEntry',
+            'entryId': op.entryId,
+          },
+        AppendEntry() => <String, Object?>{
+            'op': 'appendEntry',
+            'exerciseId': op.exerciseId,
+            'blocks': [
+              for (final block in op.blocks)
+                <String, Object?>{
+                  'targets': _loggedSetToJson(block.targets),
+                  'repeat': block.repeat,
+                  'restAfterSeconds': block.restAfter?.inSeconds,
+                },
+            ],
+          },
+        KeepGroup() => <String, Object?>{
+            'op': 'keepGroup',
+            'groupId': op.groupId,
+          },
+        WriteGroup() => <String, Object?>{
+            'op': 'writeGroup',
+            'groupId': op.groupId,
+            'memberExerciseIds': op.memberExerciseIds,
+            'name': op.name,
+            'colorHex': op.colorHex,
+          },
+        DissolveGroup() => <String, Object?>{
+            'op': 'dissolveGroup',
+            'groupId': op.groupId,
+          },
+      },
+  ];
 }
 
 Map<String, Object?> _loggedSetToJson(LoggedSet values) {

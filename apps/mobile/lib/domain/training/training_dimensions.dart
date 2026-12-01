@@ -1,3 +1,5 @@
+import 'exercise_memory.dart' show MemoryCandidateSet;
+
 enum DimensionId {
   load,
   reps,
@@ -458,6 +460,53 @@ class SetDimensionValue {
 
   @override
   int get hashCode => Object.hash(dimension, entered, unit);
+}
+
+/// Whether [left] and [right] name exactly the same dimensions, in any
+/// order. A Set qualifies for Exercise Memory, or for "last time" anywhere,
+/// only when its dimension ids are the exercise's current ones.
+bool sameDimensionIds(
+  List<DimensionId> left,
+  List<DimensionId> right,
+) {
+  if (left.length != right.length) {
+    return false;
+  }
+
+  final expected = right.toSet();
+  return expected.length == right.length && left.every(expected.contains);
+}
+
+/// The plan order of a Workout's Sets for Exercise Memory: `position`, then
+/// `id` by code unit, the same rule as `compareSetsInPlanOrder`. Agent
+/// written Sets can share a position, so the id breaks the tie.
+int compareMemoryCandidateSetsInPlanOrder(
+  MemoryCandidateSet a,
+  MemoryCandidateSet b,
+) {
+  final byPosition = a.position.compareTo(b.position);
+  return byPosition != 0 ? byPosition : a.id.compareTo(b.id);
+}
+
+/// The placeholder a Set with no load shows in its load's place: "–"
+/// (U+2013). Plain-text formatters outside the widget tree use this; widgets
+/// use the localized `trainingNoLoadPlaceholder`, which has the same text.
+const String noLoadPlaceholder = '\u2013';
+
+/// Whether a Set with [values] renders its load as the no-load placeholder:
+/// its exercise's [type] has a load dimension and the Set has no load,
+/// because nothing was remembered for it (docs/designs/exercise-memory.md,
+/// item 9). Every Set renderer asks this one question.
+bool showsNoLoad(LoggedSet values, ExerciseType type) {
+  return values.load == null && type.hasDimension(DimensionId.load);
+}
+
+/// The text standing in for a missing load: [placeholder] followed by
+/// [unitLabel], as in "– kg". Which unit follows the dash is the caller's,
+/// per item 9: the unit setting's weight unit on surfaces that read
+/// settings, the exercise's default load unit in repository formatters.
+String noLoadSegment(String placeholder, String unitLabel) {
+  return '$placeholder $unitLabel';
 }
 
 bool _orderedListEquals<T>(List<T> left, List<T> right) {

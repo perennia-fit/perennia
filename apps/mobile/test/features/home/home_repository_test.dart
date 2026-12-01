@@ -188,7 +188,7 @@ void main() {
         templateExerciseId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: weightReps('60', '8'),
+          values: _reps('8'),
           repeat: plannedSets,
         ),
       );
@@ -291,6 +291,23 @@ void main() {
       expect(byId[emptyWorkoutId]!.templateName, isNull);
     });
 
+    test(
+        'a Planned Set with no load yet keeps its reps behind a dash and '
+        'the weight unit', () async {
+      final started = await startTemplate('Upper B', plannedSets: 2);
+      final workout = await firstWorkoutWhere(
+        homeRepository.watchWorkout(started.workoutId),
+        (workout) => workout.setCount == 2,
+      );
+      expect(
+        workout.workoutExercises.single.sets.map((set) => set.description),
+        <String>[
+          'Upper B Press - \u2013 kg x 8',
+          'Upper B Press - \u2013 kg x 8',
+        ],
+      );
+    });
+
     test('performed counts split Performed from Planned Sets', () async {
       final started = await startTemplate('Upper B');
       final exerciseId = (await repositories.workoutExercises
@@ -379,4 +396,15 @@ class _EmptySeedSource implements PlatformExerciseSeedSource {
       exercises: <SeedExercise>[],
     );
   }
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

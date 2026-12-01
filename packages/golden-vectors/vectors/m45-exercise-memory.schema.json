@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "m45-exercise-memory.schema.json",
+  "title": "M45 Exercise Memory golden vector",
+  "description": "Language-neutral parity cases for Exercise Memory (docs/designs/exercise-memory.md, Technical Plan sections 1 and 2). Each case gives the current Workout, the exercise's id and current dimensions, the candidate Workouts and Sets the memory query fetched, the Planned Set blocks and the first Set Ordinal. `expected.rememberedSets` is rememberSets' result: a qualifying Set is not deleted, completed and has exactly the exercise's dimensions; an eligible Workout is not deleted, not the current Workout (by id), starts strictly before it (UTC instants truncated to whole seconds) and holds a qualifying Set; the Template tier takes the latest eligible Workout of the current Workout's Template, else the exercise tier takes the latest eligible Workout, else `none`; startedAt ties go to the greater Workout id by code unit; the Last Session Sets are its qualifying Sets ordered by position, then id by code unit. `expected.plannedSetValues` is plannedValuesFor's result: blocks unroll in order, ordinal k pairs with Last Session Set k or the last one, and each dimension takes the block's target, else the paired memory value unconverted, else a placeholder (load absent; reps, duration and distance \"0\" in repetition, second and kilometer). Instants are ISO-8601 UTC strings; an absent dimension is a missing key. A Set's optional `side` is ignored: Planned Sets carry no side.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "domain", "schemaVersion", "schema", "cases"],
+  "properties": {
+    "name": {"const": "m45-exercise-memory"},
+    "domain": {"const": "exercise-memory"},
+    "schemaVersion": {"const": 1},
+    "schema": {"const": "m45-exercise-memory.schema.json"},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/case"}
+    }
+  },
+  "$defs": {
+    "instant": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "id": {"type": "string", "minLength": 1},
+    "nullableId": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "restAfterSeconds": {"type": ["integer", "null"], "minimum": 0},
+    "dimension": {"enum": ["load", "reps", "duration", "distance"]},
+    "loadValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entered", "unit"],
+      "properties": {
+        "entered": {"type": "string"},
+        "unit": {"enum": ["kilogram", "pound"]}
+      }
+    },
+    "repsValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entered", "unit"],
+      "properties": {
+        "entered": {"type": "string"},
+        "unit": {"const": "repetition"}
+      }
+    },
+    "durationValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entered", "unit"],
+      "properties": {
+        "entered": {"type": "string"},
+        "unit": {"const": "second"}
+      }
+    },
+    "distanceValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entered", "unit"],
+      "properties": {
+        "entered": {"type": "string"},
+        "unit": {"enum": ["kilometer", "mile"]}
+      }
+    },
+    "values": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "load": {"$ref": "#/$defs/loadValue"},
+        "reps": {"$ref": "#/$defs/repsValue"},
+        "duration": {"$ref": "#/$defs/durationValue"},
+        "distance": {"$ref": "#/$defs/distanceValue"}
+      }
+    },
+    "targets": {
+      "description": "A block's targets. A Template never supplies a load target: callers drop any stored load before building blocks.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reps": {"$ref": "#/$defs/repsValue"},
+        "duration": {"$ref": "#/$defs/durationValue"},
+        "distance": {"$ref": "#/$defs/distanceValue"}
+      }
+    },
+    "current": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "startedAt", "workoutTemplateId"],
+      "properties": {
+        "id": {"$ref": "#/$defs/nullableId", "description": "Null at materialize, before the Workout exists."},
+        "startedAt": {"$ref": "#/$defs/instant"},
+        "workoutTemplateId": {"$ref": "#/$defs/nullableId"}
+      }
+    },
+    "exercise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dimensions"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "dimensions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/dimension"},
+          "uniqueItems": true
+        }
+      }
+    },
+    "workout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "startedAt", "deleted", "workoutTemplateId"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "startedAt": {"$ref": "#/$defs/instant"},
+        "deleted": {"type": "boolean"},
+        "workoutTemplateId": {
+          "$ref": "#/$defs/nullableId",
+          "description": "From the Workout's Template Link that is not deleted; null when it has none or that link is deleted."
+        }
+      }
+    },
+    "set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "workoutId", "position", "deleted", "completed", "values"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "workoutId": {"$ref": "#/$defs/id"},
+        "position": {"type": "integer"},
+        "deleted": {"type": "boolean"},
+        "completed": {"type": "boolean"},
+        "values": {"$ref": "#/$defs/values"},
+        "side": {"enum": ["left", "right"], "description": "Ignored: memory pairs without regard to side."}
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets", "repeat", "restAfterSeconds"],
+      "properties": {
+        "targets": {"oneOf": [{"$ref": "#/$defs/targets"}, {"type": "null"}]},
+        "repeat": {"type": "integer", "minimum": 0},
+        "restAfterSeconds": {"$ref": "#/$defs/restAfterSeconds"}
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current", "exercise", "workouts", "sets", "blocks", "firstOrdinal"],
+      "properties": {
+        "current": {"$ref": "#/$defs/current"},
+        "exercise": {"$ref": "#/$defs/exercise"},
+        "workouts": {"type": "array", "items": {"$ref": "#/$defs/workout"}},
+        "sets": {
+          "type": "array",
+          "description": "Sets of this exercise only.",
+          "items": {"$ref": "#/$defs/set"}
+        },
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "firstOrdinal": {"type": "integer", "minimum": 1}
+      }
+    },
+    "rememberedSets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "sourceWorkoutId", "sets"],
+      "properties": {
+        "tier": {"enum": ["template", "exercise", "none"]},
+        "sourceWorkoutId": {"$ref": "#/$defs/nullableId"},
+        "sets": {"type": "array", "items": {"$ref": "#/$defs/values"}}
+      }
+    },
+    "plannedSetValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["values", "restAfterSeconds"],
+      "properties": {
+        "values": {"$ref": "#/$defs/values"},
+        "restAfterSeconds": {"$ref": "#/$defs/restAfterSeconds"}
+      }
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rememberedSets", "plannedSetValues"],
+      "properties": {
+        "rememberedSets": {"$ref": "#/$defs/rememberedSets"},
+        "plannedSetValues": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/plannedSetValues"}
+        }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "input", "expected"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "note": {"type": "string"},
+        "input": {"$ref": "#/$defs/input"},
+        "expected": {"$ref": "#/$defs/expected"}
+      }
+    }
+  }
+}

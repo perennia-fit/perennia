@@ -64,7 +64,7 @@ String workoutShareSummary({
     for (var index = 0; index < exerciseSets.length; index += 1) {
       final set = exerciseSets[index];
       final parts = <String>[
-        'Set ${index + 1}: ${_formatSetSummary(set)}',
+        'Set ${index + 1}: ${_formatSetSummary(set, exercise)}',
         if (set.isCompleted) 'completed',
         if (set.side != null) set.side!.name,
         if (set.rpe != null) 'RPE ${_formatDecimal(set.rpe!)}',
@@ -97,23 +97,35 @@ String? _formatWorkoutDuration(Duration? duration) {
   return '${seconds}s';
 }
 
-String _formatSetSummary(LoggedSetRecord set) {
+/// One Set's values. On an exercise whose type has a load, a Set with no
+/// load (nothing was remembered for it) shows "–" and the exercise's default
+/// load unit in its place, as in "– kg x 8 reps"
+/// (docs/designs/exercise-memory.md, item 9).
+String _formatSetSummary(LoggedSetRecord set, ExerciseRecord? exercise) {
   final load = set.values.load;
   final reps = set.values.reps;
   final duration = set.values.duration;
   final distance = set.values.distance;
+  final noLoadText = exercise != null && showsNoLoad(set.values, exercise.type)
+      ? noLoadSegment(noLoadPlaceholder, _unitLabel(exercise.defaultLoadUnit))
+      : null;
   if (load != null && reps != null) {
     return '${load.entered} ${_unitLabel(load.unit)} x '
         '${reps.entered} ${_unitLabel(reps.unit)}';
+  }
+  if (noLoadText != null && reps != null) {
+    return '$noLoadText x ${reps.entered} ${_unitLabel(reps.unit)}';
   }
   if (distance != null && duration != null) {
     return '${distance.entered} ${_unitLabel(distance.unit)} in '
         '${duration.entered} ${_unitLabel(duration.unit)}';
   }
 
-  final parts = set.values.values.values
-      .map((value) => '${value.entered} ${_unitLabel(value.unit)}')
-      .toList(growable: false);
+  final parts = <String>[
+    if (noLoadText != null) noLoadText,
+    ...set.values.values.values
+        .map((value) => '${value.entered} ${_unitLabel(value.unit)}'),
+  ];
   return parts.isEmpty ? 'Completed' : parts.join(', ');
 }
 

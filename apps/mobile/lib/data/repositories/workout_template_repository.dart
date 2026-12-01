@@ -451,13 +451,40 @@ class WorkoutTemplateRepository {
     String actor = 'app',
     String? batchId,
   }) {
+    return _addExerciseDraft(
+      templateId,
+      draft,
+      actor: actor,
+      batchId: batchId,
+      exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+    );
+  }
+
+  /// [addExerciseDraft] with an [exercisePolicy]. Only the Update merge
+  /// (`TemplateDivergenceRepository.updateTemplateFromWorkout`) passes
+  /// [_WorkoutTemplateContentExercisePolicy.historicalFact]: the Workout it
+  /// merges is a historical fact and may hold an exercise archived since it
+  /// was logged, which capture has always allowed into a Template. Every
+  /// editor path keeps refusing an archived exercise.
+  Future<String> _addExerciseDraft(
+    String templateId,
+    TemplateExerciseDraft draft, {
+    required String actor,
+    required String? batchId,
+    required _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  }) {
     final context = _repositories._writeContexts.create(
       actor: actor,
       batchId: batchId,
     );
     return _database.transaction(() async {
       await _requireActiveTemplateRow(templateId);
-      await _requireActiveExerciseRow(draft.exerciseId);
+      if (exercisePolicy ==
+          _WorkoutTemplateContentExercisePolicy.historicalFact) {
+        await _requireExerciseRow(draft.exerciseId);
+      } else {
+        await _requireActiveExerciseRow(draft.exerciseId);
+      }
       final activeRows = await _activeTemplateExerciseRows(templateId).get();
       final matchingRows = await (_database.select(_database.templateExercises)
             ..where(
@@ -842,12 +869,49 @@ class WorkoutTemplateRepository {
     return _validatePrescriptionDraft(exercise, draft);
   }
 
+  /// Adds a Prescription to [templateExerciseId]. A Workout Template plans
+  /// structure and targets, and the load comes from Exercise Memory when the
+  /// Template is started (docs/designs/exercise-memory.md, section 6).
+  ///
+  /// A [draft] that holds a load is a request the shared write rule rejects
+  /// (`prescription_load_forbidden`, via
+  /// [plan_validation.validatePrescriptionWrite]): this throws and writes
+  /// nothing. The rule runs here, on the request, and not in
+  /// [_addPrescription], because the Update merge also writes through that
+  /// method from stored rows and already strips their load; stored rows are
+  /// never judged by it. The row's load columns are still written as null.
   Future<String> addPrescription(
     String templateExerciseId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
+    return _database.transaction(() async {
+      final templateExercise =
+          await _requireActiveTemplateExerciseRow(templateExerciseId);
+      final exercise = await _requireExerciseRow(templateExercise.exerciseId);
+      _validatePrescriptionWrite(exercise, draft).throwIfRejected();
+      return _addPrescription(
+        templateExerciseId,
+        draft,
+        actor: actor,
+        batchId: batchId,
+        exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+      );
+    });
+  }
+
+  /// [addPrescription] with an [exercisePolicy]. Only the Update merge passes
+  /// [_WorkoutTemplateContentExercisePolicy.historicalFact]; see
+  /// [_validatePrescriptionForPolicy].
+  Future<String> _addPrescription(
+    String templateExerciseId,
+    PrescriptionDraft draft, {
+    required String actor,
+    required String? batchId,
+    required _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  }) {
+    draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
       batchId: batchId,
@@ -857,7 +921,8 @@ class WorkoutTemplateRepository {
           await _requireActiveTemplateExerciseRow(templateExerciseId);
       await _requireActiveTemplateRow(templateExercise.workoutTemplateId);
       final exercise = await _requireExerciseRow(templateExercise.exerciseId);
-      _validatePrescriptionDraft(exercise, draft).throwIfRejected();
+      _validatePrescriptionForPolicy(exercise, draft, exercisePolicy)
+          .throwIfRejected();
       final rows = await _activePrescriptionRows(templateExerciseId).get();
       final id = _repositories._ids.create(context.timestamp);
       await _database.into(_database.prescriptions).insert(
@@ -881,12 +946,48 @@ class WorkoutTemplateRepository {
     });
   }
 
+  /// Rewrites [prescriptionId]'s values. Its load is written as null, as in
+  /// [addPrescription].
+  ///
+  /// A [draft] that holds a load is rejected by the shared write rule
+  /// (`prescription_load_forbidden`) before anything is written, and the row
+  /// is left unchanged. As in [addPrescription], the rule runs on this request
+  /// only, not in [_updatePrescription], which the Update merge also uses.
+  /// A load already stored on the row (brought back by Undo, an archive
+  /// restore or a pending sync entry) never blocks this write: the rule
+  /// judges the request, and the write replaces the stored load with null.
   Future<void> updatePrescription(
     String prescriptionId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
+    return _database.transaction(() async {
+      final before = await _requireActivePrescriptionRow(prescriptionId);
+      final templateExercise = await _requireActiveTemplateExerciseRow(
+        before.templateExerciseId,
+      );
+      final exercise = await _requireExerciseRow(templateExercise.exerciseId);
+      _validatePrescriptionWrite(exercise, draft).throwIfRejected();
+      return _updatePrescription(
+        prescriptionId,
+        draft,
+        actor: actor,
+        batchId: batchId,
+        exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+      );
+    });
+  }
+
+  /// [updatePrescription] with an [exercisePolicy]; see [_addPrescription].
+  Future<void> _updatePrescription(
+    String prescriptionId,
+    PrescriptionDraft draft, {
+    required String actor,
+    required String? batchId,
+    required _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  }) {
+    draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
       batchId: batchId,
@@ -898,7 +999,8 @@ class WorkoutTemplateRepository {
       );
       await _requireActiveTemplateRow(templateExercise.workoutTemplateId);
       final exercise = await _requireExerciseRow(templateExercise.exerciseId);
-      _validatePrescriptionDraft(exercise, draft).throwIfRejected();
+      _validatePrescriptionForPolicy(exercise, draft, exercisePolicy)
+          .throwIfRejected();
       await (_database.update(_database.prescriptions)
             ..where((row) => row.id.equals(prescriptionId)))
           .write(
@@ -1160,47 +1262,7 @@ class WorkoutTemplateRepository {
     );
   }
 
-  /// Capture-replaces an existing Template's whole content tree while
-  /// preserving its identity: id, name, notes, Routine memberships, and
-  /// existing Template Links are all untouched (ROUTINES.md §2 "Update").
-  ///
-  /// Every currently-active Template Exercise, Prescription, and Template
-  /// Group is archived (never hard-deleted) before the new content is
-  /// inserted, in the same transaction and Activity Log batch as the caller's
-  /// [WriteContext] — all-or-nothing, per the same canonical path
-  /// [_createWithContent] uses for a brand-new Template.
-  Future<void> _replaceContent(
-    String templateId,
-    WorkoutTemplateContentDraft content,
-    WriteContext context, {
-    _WorkoutTemplateContentExercisePolicy exercisePolicy =
-        _WorkoutTemplateContentExercisePolicy.historicalFact,
-  }) async {
-    await _validateContentDraft(content, exercisePolicy);
-    final before = await _requireActiveTemplateRow(templateId);
-
-    await _archiveContentTree(templateId, context);
-    await _insertContentTree(templateId, content, context);
-
-    await (_database.update(_database.workoutTemplates)
-          ..where((row) => row.id.equals(templateId)))
-        .write(
-      WorkoutTemplatesCompanion(
-        updatedAt: Value<DateTime>(context.timestamp),
-      ),
-    );
-    final after = await _requireTemplateRow(templateId);
-    await _repositories._activityLogWriter.append(
-      context,
-      entityTable: AppDatabase.workoutTemplatesTable,
-      entityId: templateId,
-      beforeImage: _workoutTemplateImage(before),
-      afterImage: _workoutTemplateImage(after),
-    );
-  }
-
-  /// Hard preflight validation shared by [_createWithContent] and
-  /// [_replaceContent] — read-only, no writes, so a rejected draft never
+  /// Hard preflight validation for [_createWithContent] — read-only, no writes, so a rejected draft never
   /// touches storage.
   Future<void> _validateContentDraft(
     WorkoutTemplateContentDraft content,
@@ -1222,21 +1284,11 @@ class WorkoutTemplateRepository {
           ? await _requireExerciseRow(exercise.exerciseId)
           : await _requireActiveExerciseRow(exercise.exerciseId);
       for (final prescription in exercise.prescriptions) {
-        if (isHistoricalFact && prescription.mode == PrescriptionMode.fixed) {
-          plan_validation
-              .validatePrescription(
-                mode: prescription.mode.name,
-                dimensions: prescription.values.dimensionIds,
-                loadMode: _exerciseFromRow(exerciseRow).loadMode,
-                repeat: prescription.repeat,
-                restAfterSeconds: prescription.restAfter?.inSeconds,
-                values: prescription.values.values.values,
-              )
-              .throwIfRejected();
-        } else {
-          _validatePrescriptionDraft(exerciseRow, prescription)
-              .throwIfRejected();
-        }
+        _validatePrescriptionForPolicy(
+          exerciseRow,
+          prescription,
+          exercisePolicy,
+        ).throwIfRejected();
       }
     }
 
@@ -1365,79 +1417,6 @@ class WorkoutTemplateRepository {
           context: context,
         );
       }
-    }
-  }
-
-  /// Archives every currently-active Template Exercise (and its
-  /// Prescriptions) and Template Group (and its members) for [templateId].
-  /// Soft-delete only — "user-facing delete = archive", no cascading hard
-  /// deletes, ever.
-  Future<void> _archiveContentTree(
-    String templateId,
-    WriteContext context,
-  ) async {
-    final groups = await _activeTemplateGroupRows(templateId).get();
-    for (final group in groups) {
-      final members =
-          await _activeTemplateGroupMemberRows(groupId: group.id).get();
-      for (final member in members) {
-        await _archiveTemplateGroupMember(member, context);
-      }
-      await (_database.update(_database.templateGroups)
-            ..where((row) => row.id.equals(group.id)))
-          .write(
-        TemplateGroupsCompanion(
-          updatedAt: Value<DateTime>(context.timestamp),
-          deletedAt: Value<DateTime?>(context.timestamp),
-        ),
-      );
-      final after = await _requireTemplateGroupRow(group.id);
-      await _repositories._activityLogWriter.append(
-        context,
-        entityTable: AppDatabase.templateGroupsTable,
-        entityId: group.id,
-        beforeImage: _templateGroupImage(group),
-        afterImage: _templateGroupImage(after),
-      );
-    }
-
-    final exercises = await _activeTemplateExerciseRows(templateId).get();
-    for (final exercise in exercises) {
-      final prescriptions = await _activePrescriptionRows(exercise.id).get();
-      for (final prescription in prescriptions) {
-        await (_database.update(_database.prescriptions)
-              ..where((row) => row.id.equals(prescription.id)))
-            .write(
-          PrescriptionsCompanion(
-            updatedAt: Value<DateTime>(context.timestamp),
-            deletedAt: Value<DateTime?>(context.timestamp),
-          ),
-        );
-        final after = await _requirePrescriptionRow(prescription.id);
-        await _repositories._activityLogWriter.append(
-          context,
-          entityTable: AppDatabase.prescriptionsTable,
-          entityId: prescription.id,
-          beforeImage: _prescriptionImage(prescription),
-          afterImage: _prescriptionImage(after),
-        );
-      }
-      await (_database.update(_database.templateExercises)
-            ..where((row) => row.id.equals(exercise.id)))
-          .write(
-        TemplateExercisesCompanion(
-          updatedAt: Value<DateTime>(context.timestamp),
-          deletedAt: Value<DateTime?>(context.timestamp),
-        ),
-      );
-      final after = await _requireTemplateExerciseRow(exercise.id);
-      await _repositories._activityLogWriter.append(
-        context,
-        entityTable: AppDatabase.templateExercisesTable,
-        entityId: exercise.id,
-        beforeImage: _templateExerciseImage(exercise),
-        afterImage: _templateExerciseImage(after),
-      );
     }
   }
 
@@ -1892,17 +1871,65 @@ class WorkoutTemplateRepository {
     );
   }
 
+  /// Under [_WorkoutTemplateContentExercisePolicy.historicalFact] a fixed
+  /// Prescription is validated against its own dimensions, not the
+  /// exercise's current Exercise Type: the Workout it comes from is a
+  /// historical fact, and changing an Exercise Type never touches history
+  /// (AGENTS.md invariants). The TypeScript twin's `validatePlanContent`
+  /// does the same, so the app and the agent Update accept the same merge.
+  SetValidationResult _validatePrescriptionForPolicy(
+    ExerciseRow exerciseRow,
+    PrescriptionDraft draft,
+    _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  ) {
+    if (exercisePolicy ==
+            _WorkoutTemplateContentExercisePolicy.historicalFact &&
+        draft.mode == PrescriptionMode.fixed) {
+      return plan_validation.validatePrescription(
+        mode: draft.mode.name,
+        dimensions: draft.values.dimensionIds,
+        loadMode: _exerciseFromRow(exerciseRow).loadMode,
+        repeat: draft.repeat,
+        restAfterSeconds: draft.restAfter?.inSeconds,
+        values: draft.values.values.values,
+      );
+    }
+    return _validatePrescriptionDraft(exerciseRow, draft);
+  }
+
+  /// The request-only write rule for [addPrescription] and
+  /// [updatePrescription]; see [plan_validation.validatePrescriptionWrite].
+  /// Stored-row paths use [_validatePrescriptionDraft] instead.
+  SetValidationResult _validatePrescriptionWrite(
+    ExerciseRow exerciseRow,
+    PrescriptionDraft draft,
+  ) {
+    final exercise = _exerciseFromRow(exerciseRow);
+    return plan_validation.validatePrescriptionWrite(
+      mode: draft.mode.name,
+      dimensions: exercise.type.dimensions,
+      loadMode: exercise.loadMode,
+      repeat: draft.repeat,
+      restAfterSeconds: draft.restAfter?.inSeconds,
+      values: draft.values.values.values,
+    );
+  }
+
   SetValidationResult _validatePrescriptionDraft(
     ExerciseRow exerciseRow,
     PrescriptionDraft draft,
   ) {
     final exercise = _exerciseFromRow(exerciseRow);
+    // A fixed Prescription's targets are a subset of the exercise's
+    // dimensions, and none is valid: a dimension it leaves out comes from
+    // Exercise Memory at materialize (docs/designs/exercise-memory.md,
+    // item 8).
     if (draft.mode == PrescriptionMode.fixed &&
-        !exercise.type.accepts(draft.values)) {
+        !draft.values.dimensionIds.every(exercise.type.dimensions.contains)) {
       throw ArgumentError.value(
         draft.values,
         'values',
-        'Fixed Prescription values must match the Exercise dimensions.',
+        'Fixed Prescription values must be among the Exercise dimensions.',
       );
     }
     return plan_validation.validatePrescription(
@@ -1929,9 +1956,6 @@ enum _WorkoutTemplateContentExercisePolicy {
   historicalFact,
 }
 
-
-
-
 void _requireExactReorderIds({
   required List<String> orderedIds,
   required Iterable<String> activeIds,
@@ -1948,6 +1972,19 @@ void _requireExactReorderIds({
       'Reorder ids must include each active $label exactly once.',
     );
   }
+}
+
+/// [draft] with its load removed.
+PrescriptionDraft _withoutLoadDraft(PrescriptionDraft draft) {
+  if (draft.values.load == null) {
+    return draft;
+  }
+  return PrescriptionDraft(
+    mode: draft.mode,
+    values: withoutLoad(draft.values),
+    repeat: draft.repeat,
+    restAfter: draft.restAfter,
+  );
 }
 
 PrescriptionsCompanion _prescriptionInsertCompanion({

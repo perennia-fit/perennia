@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:perennia/domain/training/exercise_memory.dart';
 import 'package:perennia/domain/training/template_materialize.dart';
 import 'package:perennia/domain/training/training_dimensions.dart';
 
@@ -12,7 +13,8 @@ void main() {
         await _vectorFile('m34-plan-materialize.json').readAsString(),
       ) as Map<String, Object?>;
       expect(vector['domain'], 'template-materialize');
-      expect(vector['schemaVersion'], 1);
+      expect(vector['schemaVersion'], templateMaterializeGoldenSchemaVersion);
+      expect(templateMaterializeGoldenSchemaVersion, 2);
       expect(vector['schema'], 'm34-plan-materialize.schema.json');
 
       for (final caseObject in vector['cases']! as List<Object?>) {
@@ -38,7 +40,7 @@ void main() {
       final exercise = MaterializeExerciseInput(
         exerciseId: 'exercise-1',
         dimensions: const <DimensionId>[DimensionId.reps],
-        defaultLoadUnit: TrainingUnit.kilogram,
+        memory: RememberedSets.none,
         prescriptions: const <MaterializePrescriptionInput>[
           MaterializePrescriptionInput(
             mode: MaterializePrescriptionMode.fixed,
@@ -56,44 +58,31 @@ void main() {
         throwsArgumentError,
       );
     });
-
-    test('zeroLoggedSetFor never fabricates a value for a completion-only '
-        'Exercise', () {
-      expect(
-        zeroLoggedSetFor(
-          dimensions: const <DimensionId>[],
-          defaultLoadUnit: TrainingUnit.kilogram,
-        ),
-        LoggedSet.completion(),
-      );
-    });
   });
 }
 
 MaterializeExerciseInput _exerciseFrom(Map<String, Object?> raw) {
+  final memory = raw['rememberedSets']! as Map<String, Object?>;
   return MaterializeExerciseInput(
     exerciseId: raw['exerciseId']! as String,
     dimensions: (raw['dimensions']! as List<Object?>)
         .map((value) => DimensionId.values.byName(value! as String)),
-    defaultLoadUnit: TrainingUnit.values.byName(
-      raw['defaultLoadUnit']! as String,
+    memory: RememberedSets(
+      tier: MemoryTier.values.byName(memory['tier']! as String),
+      sourceWorkoutId: memory['sourceWorkoutId'] as String?,
+      sets: (memory['sets']! as List<Object?>)
+          .map((raw) => _loggedSetFrom(raw! as Map<String, Object?>))
+          .toList(growable: false),
     ),
     prescriptions: (raw['prescriptions']! as List<Object?>).map((prescObject) {
       final prescription = prescObject! as Map<String, Object?>;
       final restSeconds = prescription['restAfterSeconds'] as int?;
-      final fixedValuesRaw =
-          prescription['fixedValues'] as Map<String, Object?>?;
-      final lastPerformedRaw =
-          prescription['lastPerformedValues'] as Map<String, Object?>?;
+      final targetsRaw = prescription['targets'] as Map<String, Object?>?;
       return MaterializePrescriptionInput(
         mode: MaterializePrescriptionMode.values.byName(
           prescription['mode']! as String,
         ),
-        fixedValues:
-            fixedValuesRaw == null ? null : _loggedSetFrom(fixedValuesRaw),
-        lastPerformedValues: lastPerformedRaw == null
-            ? null
-            : _loggedSetFrom(lastPerformedRaw),
+        targets: targetsRaw == null ? null : _loggedSetFrom(targetsRaw),
         repeat: prescription['repeat']! as int,
         restAfter: restSeconds == null ? null : Duration(seconds: restSeconds),
       );

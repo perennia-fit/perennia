@@ -88,7 +88,7 @@ export const AgentPlanUpdateFromWorkoutRequestSchema = z
   .object({
     idempotencyKey: z.string().min(1).max(200).openapi({
       description:
-        "Stable update key. Replays return the original capture-replace receipt without replacing content twice.",
+        "Stable update key. Replays return the original merge receipt without merging twice.",
     }),
     workoutId: z.string().min(1).openapi({
       description:
@@ -158,12 +158,16 @@ export const AgentPlanDivergenceSchema = z
         exerciseName: z.string().min(1),
       }),
     ),
-    changedExercises: z.array(
-      z.object({
-        exerciseId: z.string().min(1),
-        exerciseName: z.string().min(1),
+    changedExercises: z
+      .array(
+        z.object({
+          exerciseId: z.string().min(1),
+          exerciseName: z.string().min(1),
+        }),
+      )
+      .openapi({
+        description: "Exercises whose number of sets changed.",
       }),
-    ),
     groupsChanged: z.boolean(),
   })
   .openapi("AgentPlanDivergence");
@@ -251,7 +255,7 @@ export const agentPlanCaptureRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Capture a Workout as a new Workout Template.",
   description:
-    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+    "Projects one authoritative Workout into fixed-only reusable plan content: fact annotations are stripped, load is stripped from every Set (Workout Templates hold no load; it comes from the exercise's Last Session at materialize), adjacent identical Sets collapse into repeat, and copyPrevious is never emitted. Capture writes no load. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. The server optionally appends the new Template to a cadence-less Routine or places it on a Cadence slot. The validator-checked mutation is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -332,7 +336,7 @@ export const agentPlanUpdateFromWorkoutRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Explicitly update a linked Workout Template from its Workout.",
   description:
-    "Resolves the Workout's active Template Link and capture-replaces that Template's child content while preserving Template identity (id, name, notes), Routine memberships, existing Template Links, and copyPrevious modes that still cover the same performed Set positions and rest. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. A no-divergence comparison writes no plan rows. No implicit write-back path exists. The validator-checked replacement is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+    "Resolves the Workout's active Template Link and merges the Workout's structure into that Template: exercises added in the Workout are appended (one fixed Prescription per run of equal Sets, load stripped), exercises removed or left with no Sets are removed, an exercise whose number of Sets changed grows or shrinks its Prescriptions' repeat from the last one, and changed Exercise Group membership is rewritten (rounds 1). Existing targets, modes, rests, notes, Template Exercise and Prescription ids, exercise order and unchanged groups' rounds are kept, and no load is ever written to the Template. Template identity (id, name, notes), Routine memberships and existing Template Links are untouched. Values, load, reps, rest and order are never compared, so a no-divergence Workout writes no plan rows. Update is explicit only: no implicit write-back path exists. The validator-checked merge is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -475,54 +479,112 @@ export type AgentCapturedTemplateContent = {
   }[];
 };
 
-export type AgentTemplateContentSnapshot = {
+/** One stored Prescription of a Template entry, as the merge sees it. */
+export type AgentTemplateMergePrescription = {
+  id: string;
+  position: number;
+  mode: "fixed" | "copyPrevious";
+  /** Never carries load; empty for copyPrevious. */
+  targets: AgentPlanCaptureValues;
+  repeat: number;
+  restAfterSeconds: number | null;
+};
+
+/** One stored Template exercise entry and its Prescriptions. */
+export type AgentTemplateMergeEntry = {
+  entryId: string;
+  exerciseId: string;
+  exerciseName: string;
+  position: number;
+  prescriptions: AgentTemplateMergePrescription[];
+};
+
+/** One stored Template Group, by member exercise. */
+export type AgentTemplateMergeGroup = {
+  id: string;
+  name: string;
+  colorHex: string;
+  rounds: number;
+  memberExerciseIds: string[];
+};
+
+/**
+ * The Template side of divergence and the merge (twin of Dart's
+ * `TemplateMergeSnapshot`). Groups are listed in Template group order.
+ */
+export type AgentTemplateMergeSnapshot = {
+  exercises: AgentTemplateMergeEntry[];
+  groups: AgentTemplateMergeGroup[];
+};
+
+/** One Counted Set: performed values, or planned values for a Planned Set. */
+export type AgentWorkoutStructureSet = {
+  values: AgentPlanCaptureValues;
+  plannedRestAfterSeconds: number | null;
+};
+
+/**
+ * The Workout side of divergence (twin of Dart's `WorkoutStructure`): its
+ * Workout Exercises in order with their Counted Sets, and its Exercise
+ * Groups by member exercise.
+ */
+export type AgentWorkoutStructure = {
   exercises: {
     exerciseId: string;
     exerciseName: string;
-    prescriptions: {
-      mode: "fixed" | "copyPrevious";
-      values: AgentPlanCaptureValues;
-      repeat: number;
-      restAfterSeconds: number | null;
-    }[];
+    sets: AgentWorkoutStructureSet[];
   }[];
   groups: {
+    name: string;
+    colorHex: string;
     memberExerciseIds: string[];
   }[];
 };
 
-export type AgentTemplateDivergenceComparison = {
-  divergence: {
-    addedExercises: { exerciseId: string; exerciseName: string }[];
-    removedExercises: { exerciseId: string; exerciseName: string }[];
-    changedExercises: { exerciseId: string; exerciseName: string }[];
-    groupsChanged: boolean;
-  };
-  updatedContent: {
-    exercises: {
+/** One fixed Prescription of an appended entry. */
+export type AgentTemplateMergeBlock = {
+  targets: AgentPlanCaptureValues;
+  repeat: number;
+  restAfterSeconds: number | null;
+};
+
+/** One per-row write of the Update merge (Exercise Memory, section 7). */
+export type AgentTemplateMergeOp =
+  | {
+      op: "growRepeat";
+      entryId: string;
+      prescriptionId: string | null;
+      n: number;
+    }
+  | { op: "shrinkFromEnd"; entryId: string; n: number }
+  | { op: "removeEntry"; entryId: string }
+  | {
+      op: "appendEntry";
       exerciseId: string;
-      prescriptions: {
-        mode: "fixed" | "copyPrevious";
-        values: AgentPlanCaptureValues;
-        repeat: number;
-        restAfterSeconds: number | null;
-      }[];
-    }[];
-    groups: {
+      blocks: AgentTemplateMergeBlock[];
+    }
+  | { op: "keepGroup"; groupId: string }
+  | {
+      op: "writeGroup";
+      groupId: string | null;
+      memberExerciseIds: string[];
       name: string;
       colorHex: string;
-      rounds: 1;
-      memberExerciseIndexes: number[];
-    }[];
-  };
+    }
+  | { op: "dissolveGroup"; groupId: string };
+
+export type AgentTemplateStructureComparison = {
+  divergence: AgentPlanDivergence;
+  mergePlan: AgentTemplateMergeOp[];
 };
 
 /**
  * Pure TypeScript twin of Dart's `captureWorkout`.
  *
- * Input and output intentionally match m33-workout-capture.json. Only
- * self-describing values and planned rest survive; adjacent equal projections
- * collapse losslessly into fixed Prescriptions.
+ * Input and output intentionally match m33-workout-capture.json (v2). Only
+ * self-describing values and planned rest survive, and load is stripped from
+ * every Set first because Workout Templates hold no load; adjacent equal
+ * load-free projections then collapse into fixed Prescriptions.
  */
 export function captureAgentWorkout(
   snapshot: AgentWorkoutCaptureSnapshot,
@@ -573,17 +635,20 @@ export function captureAgentWorkout(
 
     const prescriptions: AgentCapturedPrescription[] = [];
     for (const set of exercise.sets) {
+      // Load is stripped before adjacent Sets merge, so a load pyramid at
+      // fixed reps becomes one block (Exercise Memory, section 6).
+      const values = withoutLoad(set.values);
       const previous = prescriptions.at(-1);
       if (
         previous !== undefined &&
-        captureValuesEqual(previous.values, set.values) &&
+        captureValuesEqual(previous.values, values) &&
         previous.restAfterSeconds === set.plannedRestAfterSeconds
       ) {
         previous.repeat += 1;
       } else {
         prescriptions.push({
           mode: "fixed",
-          values: cloneCaptureValues(set.values),
+          values,
           repeat: 1,
           restAfterSeconds: set.plannedRestAfterSeconds,
         });
@@ -678,225 +743,314 @@ export function suggestAgentCapturedWorkoutTemplateName(
 }
 
 /**
- * Pure TypeScript twin of Dart's `compareTemplateToWorkout`.
+ * Pure TypeScript twin of Dart's `mergeStructureIntoTemplate` (Exercise
+ * Memory, section 7). Input and output match m34-plan-divergence.json.
  *
- * It drives Update-from-Workout so the same comparison that identifies
- * divergence also preserves copyPrevious modes at matching Set positions.
+ * Divergence compares structure only: an added exercise, a removed entry,
+ * an entry whose number of sets changed, or changed group membership.
+ * Values, load, reps, rest, rounds and exercise order are never compared, so
+ * a normal session (memory loads, missed reps, a Not done set) is no
+ * divergence (CUJ 11). The merge plan never touches an existing entry's
+ * targets, modes, rests, notes or position, and never carries a load.
+ *
+ * Entries pair with Workout Exercises by exercise id; the k-th Workout
+ * Exercise of an exercise pairs with its k-th entry in Template order. The
+ * op order is fixed: dissolve, remove, grow or shrink (Template order),
+ * append (Workout order), write groups (Workout group order), keep groups
+ * (Template group order).
  */
-export function compareAgentTemplateToWorkout({
+export function mergeAgentStructureIntoTemplate({
   template,
   workout,
 }: {
-  template: AgentTemplateContentSnapshot;
-  workout: AgentWorkoutCaptureSnapshot;
-}): AgentTemplateDivergenceComparison {
-  const captured = captureAgentWorkout(workout);
-  const capturedExerciseIds = captured.exercises.map(
-    (exercise) => exercise.exerciseId,
+  template: AgentTemplateMergeSnapshot;
+  workout: AgentWorkoutStructure;
+}): AgentTemplateStructureComparison {
+  // Array.prototype.sort is stable, so position ties keep list order.
+  const entries = [...template.exercises].sort(
+    (left, right) => left.position - right.position,
   );
-  const capturedNameByExerciseId = new Map(
-    workout.exercises.map((exercise) => [
-      exercise.exerciseId,
-      exercise.exerciseName,
-    ]),
-  );
-  const templateByExerciseId = new Map(
-    template.exercises.map((exercise) => [exercise.exerciseId, exercise]),
-  );
-  const addedExercises: {
-    exerciseId: string;
-    exerciseName: string;
-  }[] = [];
-  const changedExercises: {
-    exerciseId: string;
-    exerciseName: string;
-  }[] = [];
-  const updatedExercises: AgentTemplateDivergenceComparison["updatedContent"]["exercises"] =
-    [];
 
-  for (const exercise of captured.exercises) {
-    const exerciseName =
-      capturedNameByExerciseId.get(exercise.exerciseId) ??
-      exercise.exerciseId;
-    const templateExercise = templateByExerciseId.get(exercise.exerciseId);
-    if (templateExercise === undefined) {
-      addedExercises.push({
-        exerciseId: exercise.exerciseId,
-        exerciseName,
-      });
-      updatedExercises.push({
-        exerciseId: exercise.exerciseId,
-        prescriptions: exercise.prescriptions.map((prescription) => ({
-          ...prescription,
-          values: cloneCaptureValues(prescription.values),
-        })),
-      });
+  // Pair the k-th Workout Exercise of an exercise with its k-th entry.
+  const unpairedEntries = new Map<string, number[]>();
+  for (const [index, entry] of entries.entries()) {
+    const queue = unpairedEntries.get(entry.exerciseId) ?? [];
+    queue.push(index);
+    unpairedEntries.set(entry.exerciseId, queue);
+  }
+  const entryForWorkout: (number | null)[] = [];
+  const workoutForEntry = new Map<number, number>();
+  for (const [index, exercise] of workout.exercises.entries()) {
+    const entryIndex = unpairedEntries.get(exercise.exerciseId)?.shift();
+    if (entryIndex === undefined) {
+      entryForWorkout.push(null);
       continue;
     }
+    entryForWorkout.push(entryIndex);
+    workoutForEntry.set(entryIndex, index);
+  }
 
-    const expectedSlots = expandTemplateExercise(templateExercise);
-    const actualSlots = expandCapturedExercise(exercise);
-    if (slotsDiverge(expectedSlots, actualSlots)) {
-      changedExercises.push({
-        exerciseId: exercise.exerciseId,
-        exerciseName,
-      });
+  // An entry planned at zero is never removed for having zero Counted Sets.
+  const removedEntryIndexes = new Set<number>();
+  for (const [index, entry] of entries.entries()) {
+    const workoutIndex = workoutForEntry.get(index);
+    if (
+      workoutIndex === undefined ||
+      (workout.exercises[workoutIndex]!.sets.length === 0 &&
+        plannedCount(entry) > 0)
+    ) {
+      removedEntryIndexes.add(index);
     }
-    updatedExercises.push({
+  }
+
+  const addedExercises: AgentPlanDivergence["addedExercises"] = [];
+  const changedExercises: AgentPlanDivergence["changedExercises"] = [];
+  const survivingExerciseIds = new Set<string>();
+  for (const [index, exercise] of workout.exercises.entries()) {
+    const entryIndex = entryForWorkout[index]!;
+    const ref = {
       exerciseId: exercise.exerciseId,
-      prescriptions: reconcileCapturedPrescriptions(
-        exercise.prescriptions,
-        expectedSlots,
-      ),
+      exerciseName: exercise.exerciseName,
+    };
+    if (entryIndex === null) {
+      addedExercises.push(ref);
+      survivingExerciseIds.add(exercise.exerciseId);
+      continue;
+    }
+    if (removedEntryIndexes.has(entryIndex)) {
+      continue;
+    }
+    survivingExerciseIds.add(exercise.exerciseId);
+    if (exercise.sets.length !== plannedCount(entries[entryIndex]!)) {
+      changedExercises.push(ref);
+    }
+  }
+  const removedExercises = entries
+    .filter((_, index) => removedEntryIndexes.has(index))
+    .map((entry) => ({
+      exerciseId: entry.exerciseId,
+      exerciseName: entry.exerciseName,
+    }));
+
+  // A Workout group keeps only members that stay in the Template, and is
+  // no group with fewer than 2 of them.
+  const workoutGroups = workout.groups.flatMap((group) => {
+    const seen = new Set<string>();
+    const members = group.memberExerciseIds.filter(
+      (id) => survivingExerciseIds.has(id) && !seen.has(id) && seen.add(id),
+    );
+    return members.length >= 2
+      ? [{ name: group.name, colorHex: group.colorHex, memberExerciseIds: members }]
+      : [];
+  });
+  const templateKeys = new Set(
+    template.groups.map((group) => groupKey(group.memberExerciseIds)),
+  );
+  const workoutKeys = new Set(
+    workoutGroups.map((group) => groupKey(group.memberExerciseIds)),
+  );
+  const groupsChanged =
+    templateKeys.size !== workoutKeys.size ||
+    [...workoutKeys].some((key) => !templateKeys.has(key));
+
+  // Keeps first, so a rewrite never takes a group another one keeps.
+  const matchedTemplateGroups = template.groups.map(() => false);
+  const keptGroupFor: (number | null)[] = [];
+  for (const group of workoutGroups) {
+    const key = groupKey(group.memberExerciseIds);
+    const t = template.groups.findIndex(
+      (candidate, index) =>
+        !matchedTemplateGroups[index] &&
+        groupKey(candidate.memberExerciseIds) === key,
+    );
+    if (t >= 0) {
+      matchedTemplateGroups[t] = true;
+    }
+    keptGroupFor.push(t >= 0 ? t : null);
+  }
+  const writeOps: AgentTemplateMergeOp[] = [];
+  for (const [index, group] of workoutGroups.entries()) {
+    if (keptGroupFor[index] !== null) {
+      continue;
+    }
+    const members = new Set(group.memberExerciseIds);
+    const t = template.groups.findIndex(
+      (candidate, candidateIndex) =>
+        !matchedTemplateGroups[candidateIndex] &&
+        candidate.memberExerciseIds.some((id) => members.has(id)),
+    );
+    if (t >= 0) {
+      matchedTemplateGroups[t] = true;
+    }
+    writeOps.push({
+      op: "writeGroup",
+      groupId: t >= 0 ? template.groups[t]!.id : null,
+      memberExerciseIds: [...group.memberExerciseIds],
+      name: group.name,
+      colorHex: group.colorHex,
     });
   }
 
-  const capturedIds = new Set(capturedExerciseIds);
-  const removedExercises = template.exercises
-    .filter((exercise) => !capturedIds.has(exercise.exerciseId))
-    .map((exercise) => ({
-      exerciseId: exercise.exerciseId,
-      exerciseName: exercise.exerciseName,
-    }));
+  const mergePlan: AgentTemplateMergeOp[] = [];
+  for (const [index, group] of template.groups.entries()) {
+    if (!matchedTemplateGroups[index]) {
+      mergePlan.push({ op: "dissolveGroup", groupId: group.id });
+    }
+  }
+  for (const [index, entry] of entries.entries()) {
+    if (removedEntryIndexes.has(index)) {
+      mergePlan.push({ op: "removeEntry", entryId: entry.entryId });
+    }
+  }
+  for (const [index, entry] of entries.entries()) {
+    const workoutIndex = workoutForEntry.get(index);
+    if (workoutIndex === undefined || removedEntryIndexes.has(index)) {
+      continue;
+    }
+    const difference =
+      workout.exercises[workoutIndex]!.sets.length - plannedCount(entry);
+    if (difference > 0) {
+      const prescriptions = [...entry.prescriptions].sort(
+        (left, right) => left.position - right.position,
+      );
+      mergePlan.push({
+        op: "growRepeat",
+        entryId: entry.entryId,
+        prescriptionId: prescriptions.at(-1)?.id ?? null,
+        n: difference,
+      });
+    } else if (difference < 0) {
+      mergePlan.push({
+        op: "shrinkFromEnd",
+        entryId: entry.entryId,
+        n: -difference,
+      });
+    }
+  }
+  for (const [index, exercise] of workout.exercises.entries()) {
+    if (entryForWorkout[index] === null) {
+      mergePlan.push({
+        op: "appendEntry",
+        exerciseId: exercise.exerciseId,
+        blocks: appendBlocks(exercise.sets),
+      });
+    }
+  }
+  mergePlan.push(...writeOps);
+  for (const [index, group] of template.groups.entries()) {
+    if (keptGroupFor.includes(index)) {
+      mergePlan.push({ op: "keepGroup", groupId: group.id });
+    }
+  }
 
   return {
     divergence: {
       addedExercises,
       removedExercises,
       changedExercises,
-      groupsChanged: groupsDiffer(
-        template.groups,
-        captured.groups,
-        capturedExerciseIds,
-      ),
+      groupsChanged,
     },
-    updatedContent: {
-      exercises: updatedExercises,
-      groups: captured.groups.map((group) => ({
-        ...group,
-        memberExerciseIndexes: [...group.memberExerciseIndexes],
-      })),
-    },
+    mergePlan,
   };
 }
 
-type ExpectedTemplateSlot = {
-  mode: "fixed" | "copyPrevious";
-  values: AgentPlanCaptureValues | null;
-  restAfterSeconds: number | null;
-};
+/** An entry's planned count: the sum of its Prescriptions' `repeat`. */
+function plannedCount(entry: AgentTemplateMergeEntry) {
+  return entry.prescriptions.reduce(
+    (sum, prescription) => sum + prescription.repeat,
+    0,
+  );
+}
 
-function expandTemplateExercise(
-  exercise: AgentTemplateContentSnapshot["exercises"][number],
-) {
-  const slots: ExpectedTemplateSlot[] = [];
-  for (const prescription of exercise.prescriptions) {
-    const slot: ExpectedTemplateSlot = {
-      mode: prescription.mode,
-      values:
-        prescription.mode === "fixed"
-          ? cloneCaptureValues(prescription.values)
-          : null,
-      restAfterSeconds: prescription.restAfterSeconds,
-    };
-    slots.push(
-      ...Array.from({ length: prescription.repeat }, () => ({
-        ...slot,
-        values:
-          slot.values === null
-            ? null
-            : cloneCaptureValues(slot.values),
+/**
+ * Capture's blocks for an appended exercise: load stripped from each Set
+ * first, then adjacent Sets with equal values and planned rest collapse, so
+ * a load pyramid at fixed reps becomes one block. An exercise with no Sets
+ * gets one block with no targets, repeat 1.
+ */
+function appendBlocks(
+  sets: AgentWorkoutStructureSet[],
+): AgentTemplateMergeBlock[] {
+  if (sets.length === 0) {
+    return [{ targets: {}, repeat: 1, restAfterSeconds: null }];
+  }
+  const blocks: AgentTemplateMergeBlock[] = [];
+  for (const set of sets) {
+    const targets = withoutLoad(set.values);
+    const previous = blocks.at(-1);
+    if (
+      previous !== undefined &&
+      captureValuesEqual(previous.targets, targets) &&
+      previous.restAfterSeconds === set.plannedRestAfterSeconds
+    ) {
+      previous.repeat += 1;
+      continue;
+    }
+    blocks.push({
+      targets,
+      repeat: 1,
+      restAfterSeconds: set.plannedRestAfterSeconds,
+    });
+  }
+  return blocks;
+}
+
+/** A copy of [values] without load: Workout Templates never store one. */
+function withoutLoad(values: AgentPlanCaptureValues): AgentPlanCaptureValues {
+  const copy = cloneCaptureValues(values);
+  delete copy.load;
+  return copy;
+}
+
+/**
+ * The Workout's structure for divergence, from the loaded capture snapshot:
+ * every non-deleted Set counts, performed or planned, in position/id order.
+ *
+ * Server Sets name their exercise but not their Workout Exercise, so a
+ * Workout holding one exercise twice cannot split its Sets between the two;
+ * it is rejected, as capture rejects it.
+ */
+export function workoutStructureFromCaptureSnapshot(
+  snapshot: AgentWorkoutCaptureSnapshot,
+): AgentWorkoutStructure {
+  const exerciseIdBySourceId = new Map<string, string>();
+  const exerciseIds = new Set<string>();
+  for (const [index, exercise] of snapshot.exercises.entries()) {
+    if (exerciseIds.has(exercise.exerciseId)) {
+      throwWorkoutIntegrityError({
+        sourcePath: `workout.exercises[${index}]`,
+        field: "exerciseId",
+        rule: "capture_exercise_id_duplicate",
+        message: "Captured Exercise ids must be unique.",
+        limit: "unique",
+      });
+    }
+    exerciseIds.add(exercise.exerciseId);
+    exerciseIdBySourceId.set(
+      exercise.sourceWorkoutExerciseId,
+      exercise.exerciseId,
+    );
+  }
+  return {
+    exercises: snapshot.exercises.map((exercise) => ({
+      exerciseId: exercise.exerciseId,
+      exerciseName: exercise.exerciseName,
+      sets: exercise.sets.map((set) => ({
+        values: cloneCaptureValues(set.values),
+        plannedRestAfterSeconds: set.plannedRestAfterSeconds,
       })),
-    );
-  }
-  return slots;
-}
-
-function expandCapturedExercise(
-  exercise: AgentCapturedTemplateContent["exercises"][number],
-) {
-  return exercise.prescriptions.flatMap((prescription) =>
-    Array.from({ length: prescription.repeat }, () => ({
-      values: prescription.values,
-      plannedRestAfterSeconds: prescription.restAfterSeconds,
     })),
-  );
-}
-
-function slotsDiverge(
-  expected: ExpectedTemplateSlot[],
-  actual: {
-    values: AgentPlanCaptureValues;
-    plannedRestAfterSeconds: number | null;
-  }[],
-) {
-  if (expected.length !== actual.length) {
-    return true;
-  }
-  return expected.some((expectedSlot, index) => {
-    const actualSlot = actual[index]!;
-    return (
-      expectedSlot.restAfterSeconds !==
-        actualSlot.plannedRestAfterSeconds ||
-      (expectedSlot.mode === "fixed" &&
-        !captureValuesEqual(expectedSlot.values ?? {}, actualSlot.values))
-    );
-  });
-}
-
-function reconcileCapturedPrescriptions(
-  captured: AgentCapturedPrescription[],
-  expectedSlots: ExpectedTemplateSlot[],
-) {
-  let cursor = 0;
-  return captured.map((prescription) => {
-    const start = cursor;
-    const end = cursor + prescription.repeat;
-    cursor = end;
-    const allCopyPreviousMatch =
-      end <= expectedSlots.length &&
-      Array.from(
-        { length: prescription.repeat },
-        (_, offset) => expectedSlots[start + offset]!,
-      ).every(
-        (slot) =>
-          slot.mode === "copyPrevious" &&
-          slot.restAfterSeconds === prescription.restAfterSeconds,
-      );
-    return {
-      mode: allCopyPreviousMatch
-        ? ("copyPrevious" as const)
-        : ("fixed" as const),
-      values: allCopyPreviousMatch
-        ? {}
-        : cloneCaptureValues(prescription.values),
-      repeat: prescription.repeat,
-      restAfterSeconds: prescription.restAfterSeconds,
-    };
-  });
-}
-
-function groupsDiffer(
-  templateGroups: AgentTemplateContentSnapshot["groups"],
-  capturedGroups: AgentCapturedTemplateContent["groups"],
-  capturedExerciseIds: string[],
-) {
-  const templateKeys = new Set(
-    templateGroups.map((group) => groupKey(group.memberExerciseIds)),
-  );
-  const capturedKeys = new Set(
-    capturedGroups.map((group) =>
-      groupKey(
-        group.memberExerciseIndexes.map(
-          (index) => capturedExerciseIds[index]!,
-        ),
+    groups: snapshot.groups.map((group) => ({
+      name: group.name,
+      colorHex: group.colorHex,
+      memberExerciseIds: group.memberSourceWorkoutExerciseIds.flatMap(
+        (sourceId) => {
+          const exerciseId = exerciseIdBySourceId.get(sourceId);
+          return exerciseId === undefined ? [] : [exerciseId];
+        },
       ),
-    ),
-  );
-  return (
-    templateKeys.size !== capturedKeys.size ||
-    [...capturedKeys].some((key) => !templateKeys.has(key))
-  );
+    })),
+  };
 }
 
 function groupKey(memberIds: string[]) {
@@ -1498,21 +1652,31 @@ export async function runAgentPlanUpdateFromWorkout({
       sourceWarnings,
     );
   }
-  let comparison: AgentTemplateDivergenceComparison;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  let comparison: AgentTemplateStructureComparison;
+  let merge: AgentTemplateMergeRows;
   try {
-    const template = templateSnapshotFromState(
+    comparison = mergeAgentStructureIntoTemplate({
+      template: templateSnapshotFromState(linked, normalized.exercises),
+      workout: workoutStructureFromCaptureSnapshot(normalized.workout),
+    });
+    // No divergence writes no plan rows: the merge plan then only keeps
+    // groups.
+    merge = mergePlanRows({
+      plan: agentPlanDivergenceExists(comparison.divergence)
+        ? comparison.mergePlan
+        : [],
       linked,
-      normalized.exercises,
-    );
-    comparison = compareAgentTemplateToWorkout({
-      template,
-      workout: normalized.workout,
+      createId,
+      now,
+      nowIso,
     });
   } catch (error) {
     return sourceValidationFailure("update", error, sourceWarnings);
   }
   const validation = validateUpdatedContent({
-    content: comparison.updatedContent,
+    content: merge.writtenContent,
     exercises: normalized.exercises,
   });
   validation.warnings.unshift(...sourceWarnings);
@@ -1523,28 +1687,7 @@ export async function runAgentPlanUpdateFromWorkout({
       validation.warnings,
     );
   }
-
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const rows = emptyMutationRows();
-  const hasDivergence = agentPlanDivergenceExists(
-    comparison.divergence,
-  );
-  const prescriptionCount = comparison.updatedContent.exercises.reduce(
-    (count, exercise) => count + exercise.prescriptions.length,
-    0,
-  );
-  if (hasDivergence) {
-    appendContentTombstones(rows, linked, nowIso);
-    appendContentRows({
-      content: comparison.updatedContent,
-      createId,
-      now,
-      nowIso,
-      rows,
-      workoutTemplateId: linked.workoutTemplate.id,
-    });
-  }
+  const rows = merge.rows;
   const rowCount = mutationRowCount(rows);
   if (rowCount > AGENT_PLAN_CAPTURE_MAX_ROWS) {
     return validationFailed(
@@ -1575,9 +1718,9 @@ export async function runAgentPlanUpdateFromWorkout({
         kind: "update",
         workoutId: request.workoutId,
         workoutTemplateId: linked.workoutTemplate.id,
-        exerciseCount: comparison.updatedContent.exercises.length,
-        prescriptionCount,
-        groupCount: comparison.updatedContent.groups.length,
+        exerciseCount: merge.totals.exerciseCount,
+        prescriptionCount: merge.totals.prescriptionCount,
+        groupCount: merge.totals.groupCount,
         divergence: comparison.divergence,
         warnings: validation.warnings,
       },
@@ -1660,17 +1803,30 @@ function validateCapturedContent({
 }) {
   return validatePlanContent({
     exercises: content.exercises,
-    groups: content.groups,
+    groups: content.groups.map((group) => ({
+      name: group.name,
+      colorHex: group.colorHex,
+      rounds: group.rounds,
+      memberExerciseIds: group.memberExerciseIndexes.map(
+        (index) =>
+          content.exercises[index]?.exerciseId ?? `missing:${index}`,
+      ),
+    })),
     catalogExercises: exercises,
     sourceRoot: "capturedContent",
   });
 }
 
+/**
+ * Validates what the Update merge writes: each appended entry's blocks, each
+ * Prescription whose repeat changed (with its load dropped), and each
+ * written group. Untouched rows are not revalidated.
+ */
 function validateUpdatedContent({
   content,
   exercises,
 }: {
-  content: AgentTemplateDivergenceComparison["updatedContent"];
+  content: AgentPlanWrittenContent;
   exercises: ReadonlyMap<string, AgentExercise>;
 }) {
   return validatePlanContent({
@@ -1701,7 +1857,7 @@ function validatePlanContent({
     name: string;
     colorHex: string;
     rounds: number;
-    memberExerciseIndexes: number[];
+    memberExerciseIds: string[];
   }[];
   sourceRoot: string;
 }) {
@@ -1749,9 +1905,7 @@ function validatePlanContent({
       name: group.name,
       colorHex: group.colorHex,
       rounds: group.rounds,
-      memberIds: group.memberExerciseIndexes.map(
-        (index) => exercises[index]?.exerciseId ?? `missing:${index}`,
-      ),
+      memberIds: group.memberExerciseIds,
     });
     errors.push(...contextualIssues(result.errors, sourcePath));
     warnings.push(...contextualIssues(result.warnings, sourcePath));
@@ -1876,9 +2030,7 @@ function appendContentRows({
   rows,
   workoutTemplateId,
 }: {
-  content:
-    | AgentCapturedTemplateContent
-    | AgentTemplateDivergenceComparison["updatedContent"];
+  content: AgentCapturedTemplateContent;
   createId: (timestamp?: Date) => string;
   now: Date;
   nowIso: string;
@@ -1915,10 +2067,7 @@ function appendContentRows({
           {
             id: prescriptionId,
             template_exercise_id: templateExerciseId,
-            mode:
-              prescription.mode === "copyPrevious"
-                ? "copy-previous"
-                : "fixed",
+            mode: prescription.mode,
             position: prescriptionIndex,
             repeat: prescription.repeat,
             rest_after: prescription.restAfterSeconds,
@@ -1978,23 +2127,451 @@ function prescriptionDimensionPayload(values: AgentPlanCaptureValues) {
   return payload;
 }
 
-function appendContentTombstones(
-  rows: AgentPlanMutationRows,
-  state: AgentPlanCaptureLinkedTemplateState,
-  nowIso: string,
-) {
-  const append = (
-    target: AgentPlanMutationRow[],
-    source: AgentPlanCaptureOpaqueRow[],
-  ) => {
-    for (const row of source) {
-      target.push(mutationRow(row.id, row.payload, nowIso, nowIso));
-    }
+/** The content an Update merge writes, in the shape validation reads. */
+type AgentPlanWrittenContent = {
+  exercises: {
+    exerciseId: string;
+    prescriptions: {
+      mode: "fixed" | "copyPrevious";
+      values: AgentPlanCaptureValues;
+      repeat: number;
+      restAfterSeconds: number | null;
+    }[];
+  }[];
+  groups: {
+    name: string;
+    colorHex: string;
+    rounds: number;
+    memberExerciseIds: string[];
+  }[];
+};
+
+type AgentTemplateMergeRows = {
+  rows: AgentPlanMutationRows;
+  writtenContent: AgentPlanWrittenContent;
+  /** The Template's active totals once the merge lands. */
+  totals: {
+    exerciseCount: number;
+    prescriptionCount: number;
+    groupCount: number;
   };
-  append(rows.templateGroupMembers, state.templateGroupMembers);
-  append(rows.prescriptions, state.prescriptions);
-  append(rows.templateGroups, state.templateGroups);
-  append(rows.templateExercises, state.templateExercises);
+};
+
+/**
+ * Turns an Update merge plan into row mutations on the linked Template
+ * (Exercise Memory, section 7), the server twin of the app's per-row apply.
+ *
+ * Existing Template Exercises keep their ids, notes and positions, and
+ * existing Prescriptions keep their ids, modes, targets and rests: only a
+ * repeat changes. Every Prescription row written carries a null load. A
+ * row written by two operations is emitted once, with its last write.
+ *
+ * *   `growRepeat`: re-emit the last Prescription with the repeat raised, or
+ *     add a fixed Prescription with no targets when the entry has none.
+ * *   `shrinkFromEnd`: lower the repeat, or tombstone, from the last
+ *     Prescription back.
+ * *   `removeEntry`: tombstone the Template Exercise and its Prescriptions.
+ * *   `appendEntry`: a new Template Exercise after the last active one, with
+ *     no note, and fixed Prescriptions from the blocks.
+ * *   `dissolveGroup`: tombstone the group and its members.
+ * *   `writeGroup`: update the group (or add one after the last), rounds 1,
+ *     tombstone its old members and insert the new ones.
+ * *   `keepGroup`: nothing; its rounds are kept.
+ */
+function mergePlanRows({
+  createId,
+  linked,
+  now,
+  nowIso,
+  plan,
+}: {
+  createId: (timestamp?: Date) => string;
+  linked: AgentPlanCaptureLinkedTemplateState;
+  now: Date;
+  nowIso: string;
+  plan: AgentTemplateMergeOp[];
+}): AgentTemplateMergeRows {
+  const workoutTemplateId = linked.workoutTemplate!.id;
+  const templateExercises = activePositionedRows(linked.templateExercises);
+  const activeEntryIds = new Set(templateExercises.map((row) => row.id));
+  const prescriptions = activePositionedRows(linked.prescriptions).filter(
+    (row) =>
+      activeEntryIds.has(
+        payloadRequiredString(row.payload, "template_exercise_id"),
+      ),
+  );
+  const prescriptionsByEntryId = groupByPayloadParent(
+    prescriptions,
+    "template_exercise_id",
+  );
+  const templateGroups = activePositionedRows(linked.templateGroups);
+  const activeGroupIds = new Set(templateGroups.map((row) => row.id));
+  const membersByGroupId = groupByPayloadParent(
+    activePositionedRows(linked.templateGroupMembers).filter((row) =>
+      activeGroupIds.has(payloadRequiredString(row.payload, "group_id")),
+    ),
+    "group_id",
+  );
+  const entryById = new Map(templateExercises.map((row) => [row.id, row]));
+  const prescriptionById = new Map(prescriptions.map((row) => [row.id, row]));
+  const groupById = new Map(templateGroups.map((row) => [row.id, row]));
+
+  const written = new Map<keyof AgentPlanMutationRows, Map<string, AgentPlanMutationRow>>();
+  const put = (
+    collection: keyof AgentPlanMutationRows,
+    row: AgentPlanMutationRow,
+  ) => {
+    const rows = written.get(collection) ?? new Map();
+    rows.delete(row.id);
+    rows.set(row.id, row);
+    written.set(collection, rows);
+  };
+  const tombstone = (
+    collection: keyof AgentPlanMutationRows,
+    row: AgentPlanCaptureOpaqueRow,
+  ) => put(collection, mutationRow(row.id, row.payload, nowIso, nowIso));
+  const writtenContent: AgentPlanWrittenContent = {
+    exercises: [],
+    groups: [],
+  };
+  const storedPrescriptionContent = (
+    row: AgentPlanCaptureOpaqueRow,
+    repeat: number,
+  ) => {
+    const mode = prescriptionModeFromPayload(row.payload);
+    return {
+      mode,
+      values:
+        mode === "copyPrevious"
+          ? {}
+          : withoutLoad(dimensionValuesFromPayload(row.payload)),
+      repeat,
+      restAfterSeconds: payloadNullableNumber(row.payload, "rest_after"),
+    };
+  };
+  const rewritePrescription = (
+    row: AgentPlanCaptureOpaqueRow,
+    repeat: number,
+  ) =>
+    put(
+      "prescriptions",
+      mutationRow(
+        row.id,
+        { ...payloadWithoutLoad(row.payload), repeat },
+        nowIso,
+      ),
+    );
+  const insertFixedPrescription = ({
+    templateExerciseId,
+    position,
+    block,
+  }: {
+    templateExerciseId: string;
+    position: number;
+    block: AgentTemplateMergeBlock;
+  }) => {
+    const prescriptionId = createId(now);
+    put(
+      "prescriptions",
+      mutationRow(
+        prescriptionId,
+        {
+          id: prescriptionId,
+          template_exercise_id: templateExerciseId,
+          mode: "fixed",
+          position,
+          repeat: block.repeat,
+          rest_after: block.restAfterSeconds,
+          ...prescriptionDimensionPayload(withoutLoad(block.targets)),
+        },
+        nowIso,
+      ),
+    );
+  };
+  const nextPosition = (rows: AgentPlanCaptureOpaqueRow[]) =>
+    rows.reduce(
+      (max, row) =>
+        Math.max(max, payloadRequiredInteger(row.payload, "position") + 1),
+      0,
+    );
+
+  // Group members resolve to the surviving entry of their exercise, then
+  // to an appended one.
+  const removedEntryIds = new Set(
+    plan.flatMap((op) => (op.op === "removeEntry" ? [op.entryId] : [])),
+  );
+  const templateExerciseIdByExerciseId = new Map<string, string>();
+  for (const row of templateExercises) {
+    const exerciseId = payloadRequiredString(row.payload, "exercise_id");
+    if (
+      !removedEntryIds.has(row.id) &&
+      !templateExerciseIdByExerciseId.has(exerciseId)
+    ) {
+      templateExerciseIdByExerciseId.set(exerciseId, row.id);
+    }
+  }
+  let nextEntryPosition = nextPosition(templateExercises);
+  let nextGroupPosition = nextPosition(templateGroups);
+
+  for (const op of plan) {
+    switch (op.op) {
+      case "dissolveGroup": {
+        const group = groupById.get(op.groupId);
+        if (group !== undefined) {
+          tombstone("templateGroups", group);
+        }
+        for (const member of membersByGroupId.get(op.groupId) ?? []) {
+          tombstone("templateGroupMembers", member);
+        }
+        break;
+      }
+      case "removeEntry": {
+        const entry = entryById.get(op.entryId);
+        if (entry !== undefined) {
+          tombstone("templateExercises", entry);
+        }
+        for (const prescription of prescriptionsByEntryId.get(op.entryId) ??
+          []) {
+          tombstone("prescriptions", prescription);
+        }
+        break;
+      }
+      case "growRepeat": {
+        const exerciseId = payloadRequiredString(
+          entryById.get(op.entryId)!.payload,
+          "exercise_id",
+        );
+        if (op.prescriptionId === null) {
+          const block = { targets: {}, repeat: op.n, restAfterSeconds: null };
+          insertFixedPrescription({
+            templateExerciseId: op.entryId,
+            position: nextPosition(
+              prescriptionsByEntryId.get(op.entryId) ?? [],
+            ),
+            block,
+          });
+          writtenContent.exercises.push({
+            exerciseId,
+            prescriptions: [{ mode: "fixed", values: {}, ...block }],
+          });
+          break;
+        }
+        const prescription = prescriptionById.get(op.prescriptionId)!;
+        const repeat =
+          payloadRequiredInteger(prescription.payload, "repeat") + op.n;
+        rewritePrescription(prescription, repeat);
+        writtenContent.exercises.push({
+          exerciseId,
+          prescriptions: [storedPrescriptionContent(prescription, repeat)],
+        });
+        break;
+      }
+      case "shrinkFromEnd": {
+        const exerciseId = payloadRequiredString(
+          entryById.get(op.entryId)!.payload,
+          "exercise_id",
+        );
+        let remaining = op.n;
+        for (const prescription of [
+          ...(prescriptionsByEntryId.get(op.entryId) ?? []),
+        ].reverse()) {
+          if (remaining === 0) {
+            break;
+          }
+          const repeat = payloadRequiredInteger(prescription.payload, "repeat");
+          const taken = Math.min(remaining, repeat);
+          remaining -= taken;
+          if (taken === repeat) {
+            tombstone("prescriptions", prescription);
+          } else {
+            rewritePrescription(prescription, repeat - taken);
+            writtenContent.exercises.push({
+              exerciseId,
+              prescriptions: [
+                storedPrescriptionContent(prescription, repeat - taken),
+              ],
+            });
+          }
+        }
+        break;
+      }
+      case "appendEntry": {
+        const templateExerciseId = createId(now);
+        put(
+          "templateExercises",
+          mutationRow(
+            templateExerciseId,
+            {
+              id: templateExerciseId,
+              workout_template_id: workoutTemplateId,
+              exercise_id: op.exerciseId,
+              position: nextEntryPosition,
+              note: null,
+            },
+            nowIso,
+          ),
+        );
+        nextEntryPosition += 1;
+        if (!templateExerciseIdByExerciseId.has(op.exerciseId)) {
+          templateExerciseIdByExerciseId.set(op.exerciseId, templateExerciseId);
+        }
+        for (const [position, block] of op.blocks.entries()) {
+          insertFixedPrescription({ templateExerciseId, position, block });
+        }
+        writtenContent.exercises.push({
+          exerciseId: op.exerciseId,
+          prescriptions: op.blocks.map((block) => ({
+            mode: "fixed" as const,
+            values: withoutLoad(block.targets),
+            repeat: block.repeat,
+            restAfterSeconds: block.restAfterSeconds,
+          })),
+        });
+        break;
+      }
+      case "writeGroup": {
+        const existing =
+          op.groupId === null ? undefined : groupById.get(op.groupId);
+        let groupId: string;
+        if (existing !== undefined) {
+          groupId = existing.id;
+          put(
+            "templateGroups",
+            mutationRow(
+              groupId,
+              {
+                ...existing.payload,
+                name: op.name,
+                color_hex: op.colorHex,
+                rounds: 1,
+              },
+              nowIso,
+            ),
+          );
+          for (const member of membersByGroupId.get(groupId) ?? []) {
+            tombstone("templateGroupMembers", member);
+          }
+        } else {
+          groupId = createId(now);
+          put(
+            "templateGroups",
+            mutationRow(
+              groupId,
+              {
+                id: groupId,
+                workout_template_id: workoutTemplateId,
+                name: op.name,
+                color_hex: op.colorHex,
+                rounds: 1,
+                position: nextGroupPosition,
+              },
+              nowIso,
+            ),
+          );
+          nextGroupPosition += 1;
+        }
+        for (const [position, exerciseId] of op.memberExerciseIds.entries()) {
+          const memberId = createId(now);
+          put(
+            "templateGroupMembers",
+            mutationRow(
+              memberId,
+              {
+                id: memberId,
+                group_id: groupId,
+                template_exercise_id:
+                  templateExerciseIdByExerciseId.get(exerciseId)!,
+                position,
+              },
+              nowIso,
+            ),
+          );
+        }
+        writtenContent.groups.push({
+          name: op.name,
+          colorHex: op.colorHex,
+          rounds: 1,
+          memberExerciseIds: [...op.memberExerciseIds],
+        });
+        break;
+      }
+      case "keepGroup":
+        break;
+    }
+  }
+
+  const rows = emptyMutationRows();
+  for (const [collection, collectionRows] of written) {
+    rows[collection].push(...collectionRows.values());
+  }
+  const activeCount = (
+    collection: keyof AgentPlanMutationRows,
+    before: AgentPlanCaptureOpaqueRow[],
+  ) => {
+    const ids = new Set(before.map((row) => row.id));
+    for (const row of rows[collection]) {
+      if (row.deletedAt === null) {
+        ids.add(row.id);
+      } else {
+        ids.delete(row.id);
+      }
+    }
+    return ids.size;
+  };
+  return {
+    rows,
+    writtenContent,
+    totals: {
+      exerciseCount: activeCount("templateExercises", templateExercises),
+      prescriptionCount: activeCount("prescriptions", prescriptions),
+      groupCount: activeCount("templateGroups", templateGroups),
+    },
+  };
+}
+
+function prescriptionModeFromPayload(payload: Record<string, unknown>) {
+  const storedMode = payloadRequiredString(payload, "mode");
+  if (
+    storedMode !== "fixed" &&
+    storedMode !== "copy-previous" &&
+    storedMode !== "copyPrevious"
+  ) {
+    throwWorkoutIntegrityError({
+      sourcePath: "linkedTemplate.prescriptions",
+      field: "mode",
+      rule: "prescription_mode_invalid",
+      message: "Stored Prescription mode must be fixed or copy-previous.",
+      limit: "fixed|copy-previous",
+    });
+  }
+  return storedMode === "fixed"
+    ? ("fixed" as const)
+    : ("copyPrevious" as const);
+}
+
+/**
+ * A stored Prescription payload with every `load_*` key nulled (and any
+ * nested load dropped): the merge never writes a Template load.
+ */
+function payloadWithoutLoad(payload: Record<string, unknown>) {
+  const result: Record<string, unknown> = {
+    ...payload,
+    load_value: null,
+    load_unit: null,
+    load_entered: null,
+  };
+  if (
+    typeof payload.values === "object" &&
+    payload.values !== null &&
+    !Array.isArray(payload.values)
+  ) {
+    const { load: _load, ...values } = payload.values as Record<
+      string,
+      unknown
+    >;
+    result.values = values;
+  }
+  return result;
 }
 
 function mutationRowCount(rows: AgentPlanMutationRows) {
@@ -2007,7 +2584,7 @@ function mutationRowCount(rows: AgentPlanMutationRows) {
 function templateSnapshotFromState(
   state: AgentPlanCaptureLinkedTemplateState,
   catalogExercises: ReadonlyMap<string, AgentExercise>,
-): AgentTemplateContentSnapshot {
+): AgentTemplateMergeSnapshot {
   const templateExercises = activePositionedRows(state.templateExercises);
   const prescriptionsByExerciseId = groupByPayloadParent(
     activePositionedRows(state.prescriptions),
@@ -2028,41 +2605,28 @@ function templateSnapshotFromState(
     exercises: templateExercises.map((row) => {
       const exerciseId = payloadRequiredString(row.payload, "exercise_id");
       return {
+        entryId: row.id,
         exerciseId,
         exerciseName:
           catalogExercises.get(exerciseId)?.name ?? exerciseId,
+        position: payloadRequiredInteger(row.payload, "position"),
         prescriptions: (
           prescriptionsByExerciseId.get(row.id) ?? []
         ).map((prescription) => {
-          const storedMode = payloadRequiredString(
-            prescription.payload,
-            "mode",
-          );
-          if (
-            storedMode !== "fixed" &&
-            storedMode !== "copy-previous" &&
-            storedMode !== "copyPrevious"
-          ) {
-            throwWorkoutIntegrityError({
-              sourcePath: "linkedTemplate.prescriptions",
-              field: "mode",
-              rule: "prescription_mode_invalid",
-              message:
-                "Stored Prescription mode must be fixed or copy-previous.",
-              limit: "fixed|copy-previous",
-            });
-          }
-          const mode =
-            storedMode === "copy-previous" ||
-            storedMode === "copyPrevious"
-              ? ("copyPrevious" as const)
-              : ("fixed" as const);
+          const mode = prescriptionModeFromPayload(prescription.payload);
           return {
+            id: prescription.id,
+            position: payloadRequiredInteger(
+              prescription.payload,
+              "position",
+            ),
             mode,
-            values:
+            // A stored Template load is never read: the merge must not be
+            // able to copy one anywhere.
+            targets:
               mode === "copyPrevious"
                 ? {}
-                : dimensionValuesFromPayload(prescription.payload),
+                : withoutLoad(dimensionValuesFromPayload(prescription.payload)),
             repeat: payloadRequiredInteger(
               prescription.payload,
               "repeat",
@@ -2076,6 +2640,10 @@ function templateSnapshotFromState(
       };
     }),
     groups: groups.map((group) => ({
+      id: group.id,
+      name: payloadNullableString(group.payload, "name") ?? "",
+      colorHex: payloadNullableString(group.payload, "color_hex") ?? "",
+      rounds: payloadNullableNumber(group.payload, "rounds") ?? 1,
       memberExerciseIds: (
         membersByGroupId.get(group.id) ?? []
       ).map((member) => {

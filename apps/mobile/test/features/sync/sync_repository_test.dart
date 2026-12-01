@@ -5351,11 +5351,6 @@ void main() {
         mode: PrescriptionMode.fixed,
         values: LoggedSet.fromValues(const <SetDimensionValue>[
           SetDimensionValue(
-            dimension: DimensionId.load,
-            entered: '100',
-            unit: TrainingUnit.kilogram,
-          ),
-          SetDimensionValue(
             dimension: DimensionId.reps,
             entered: '5',
             unit: TrainingUnit.repetition,

@@ -33,6 +33,15 @@ import {
   pushWorkoutSessionsInTransaction,
   type SyncPushChange,
 } from "./sync.js";
+import {
+  plannedValuesFor,
+  rememberSets,
+  type MemoryCandidateSet,
+  type MemoryCandidateWorkout,
+  type MemoryValues,
+  type PlannedBlock,
+  type RememberedSets,
+} from "./exercise-memory.js";
 import { localDateInTimezone } from "./timezone.js";
 
 export const AGENT_PLAN_MATERIALIZE_MAX_SETS = 100;
@@ -154,7 +163,7 @@ export const agentPlanMaterializeRoute = createRoute({
   tags: ["Agent Writes"],
   summary: "Materialize a Workout Template into a new Workout.",
   description:
-    "Creates one new Workout, unrolls its Prescriptions into capped Logged Sets, resolves copyPrevious from completed exercise history (zero-values when never performed), and records exactly one Template Link. Optional Routine/slot provenance advances a derived rotating Cadence through the Link, never through stored cursor state. The whole mutation is one atomic Activity Log batch, idempotent by key, agent-provenanced, and followed by a best-effort sync nudge.",
+    "Creates one new Workout, unrolls its Prescriptions into capped Logged Sets, and records exactly one Template Link. Each Planned Set's load comes from the exercise's Last Session, set by set; empty when it was never performed. Optional Routine/slot provenance advances a derived rotating Cadence through the Link, never through stored cursor state. The whole mutation is one atomic Activity Log batch, idempotent by key, agent-provenanced, and followed by a best-effort sync nudge.",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -231,8 +240,8 @@ export type AgentPlanMaterializeValues = z.infer<
 
 export type AgentPlanMaterializePrescriptionInput = {
   mode: "fixed" | "copyPrevious";
-  fixedValues: AgentPlanMaterializeValues | null;
-  lastPerformedValues: AgentPlanMaterializeValues | null;
+  /** A fixed Prescription's values; any load is ignored. */
+  targets: AgentPlanMaterializeValues | null;
   repeat: number;
   restAfterSeconds: number | null;
 };
@@ -240,7 +249,8 @@ export type AgentPlanMaterializePrescriptionInput = {
 export type AgentPlanMaterializeExerciseInput = {
   exerciseId: string;
   dimensions: AgentExercise["dimensions"];
-  defaultLoadUnit: "kilogram" | "pound";
+  /** The exercise's Last Session for the Workout being materialized. */
+  rememberedSets: RememberedSets;
   prescriptions: AgentPlanMaterializePrescriptionInput[];
 };
 
@@ -263,9 +273,17 @@ export type AgentPlanMaterializedContent = {
   groups: AgentPlanMaterializeGroupInput[];
 };
 
+/** The `schemaVersion` of m34-plan-materialize.json this module satisfies. */
+export const TEMPLATE_MATERIALIZE_GOLDEN_SCHEMA_VERSION = 2;
+
 /**
  * Pure TypeScript twin of the app's `materializeTemplateContent`.
  * Its input/output intentionally matches m34-plan-materialize.json.
+ *
+ * Each exercise's Prescriptions become blocks in Template order (a fixed
+ * Prescription with its targets minus load, a copy-previous one with none),
+ * and one `plannedValuesFor` call unrolls them against the exercise's Last
+ * Session (docs/designs/exercise-memory.md, Technical Plan section 2).
  */
 export function materializeAgentTemplateContent(input: {
   exercises: AgentPlanMaterializeExerciseInput[];
@@ -273,24 +291,24 @@ export function materializeAgentTemplateContent(input: {
 }): AgentPlanMaterializedContent {
   return {
     exercises: input.exercises.map((exercise) => {
-      const sets: AgentPlanMaterializedSet[] = [];
-      for (const prescription of exercise.prescriptions) {
-        const values =
-          prescription.mode === "fixed"
-            ? requireFixedValues(prescription.fixedValues)
-            : (prescription.lastPerformedValues ??
-              zeroValuesForExercise(exercise));
-        for (
-          let repeatIndex = 0;
-          repeatIndex < prescription.repeat;
-          repeatIndex += 1
-        ) {
-          sets.push({
-            values,
-            plannedRestAfterSeconds: prescription.restAfterSeconds,
-          });
-        }
-      }
+      const blocks: PlannedBlock[] = exercise.prescriptions.map(
+        (prescription) => ({
+          targets:
+            prescription.mode === "fixed"
+              ? withoutLoad(requireTargets(prescription.targets))
+              : null,
+          repeat: prescription.repeat,
+          restAfterSeconds: prescription.restAfterSeconds,
+        }),
+      );
+      const sets = plannedValuesFor({
+        blocks,
+        dimensions: exercise.dimensions,
+        memory: exercise.rememberedSets,
+      }).map((planned) => ({
+        values: planned.values as AgentPlanMaterializeValues,
+        plannedRestAfterSeconds: planned.restAfterSeconds,
+      }));
       return { exerciseId: exercise.exerciseId, sets };
     }),
     groups: input.groups.map((group) => ({
@@ -319,9 +337,19 @@ export type AgentPlanMaterializeSource = {
   routineEntries: AgentPlanMaterializeOpaqueRow[];
 };
 
-export type AgentPlanMaterializeHistory = {
-  lastPerformedValuesByExerciseId: Record<string, AgentPlanMaterializeValues>;
-  defaultLoadUnitsByExerciseId: Record<string, "kilogram" | "pound">;
+/** One Set of the memory query: a memory candidate and its exercise. */
+export type AgentPlanMaterializeMemoryCandidateSet = MemoryCandidateSet & {
+  exerciseId: string;
+};
+
+/**
+ * The memory query's rows for every exercise of a Template: Sets that are
+ * not deleted and are completed, with their Workouts and each Workout's
+ * active Template Link. Everything else is decided by `rememberSets`.
+ */
+export type AgentPlanMaterializeMemoryCandidates = {
+  workouts: MemoryCandidateWorkout[];
+  sets: AgentPlanMaterializeMemoryCandidateSet[];
 };
 
 export type AgentPlanMaterializeReceipt = {
@@ -354,10 +382,10 @@ export type AgentPlanMaterializeStore = {
     workoutTemplateId: string;
     routineId: string | null;
   }): Promise<AgentPlanMaterializeSource>;
-  loadMaterializeHistory(input: {
+  loadMemoryCandidates(input: {
     userId: string;
     exerciseIds: string[];
-  }): Promise<AgentPlanMaterializeHistory>;
+  }): Promise<AgentPlanMaterializeMemoryCandidates>;
   writeMaterialization(input: {
     userId: string;
     batchId: string;
@@ -558,6 +586,7 @@ export async function runAgentPlanMaterialize({
   });
   const prepared = await prepareAgentPlanMaterialize({
     catalogStore,
+    startedAt,
     request,
     source,
     store,
@@ -751,15 +780,18 @@ export async function runAgentPlanMaterialize({
 
 export async function prepareAgentPlanMaterialize({
   catalogStore,
+  startedAt,
   request,
   source,
   store,
   userId,
 }: {
   catalogStore: AgentCatalogStore;
+  /** When the new Workout starts; defaults to the request's startedAt. */
+  startedAt?: Date;
   request: AgentPlanMaterializeRequest;
   source: AgentPlanMaterializeSource;
-  store: Pick<AgentPlanMaterializeStore, "loadMaterializeHistory">;
+  store: Pick<AgentPlanMaterializeStore, "loadMemoryCandidates">;
   userId: string;
 }): Promise<AgentPlanMaterializePreparation> {
   if (
@@ -798,31 +830,17 @@ export async function prepareAgentPlanMaterialize({
     source.prescriptions.filter((row) => row.deletedAt === null),
     "template_exercise_id",
   );
-  const copyPreviousTemplateExerciseIds = new Set(
-    source.prescriptions
-      .filter((row) => {
-        if (row.deletedAt !== null) {
-          return false;
-        }
-        const mode = payloadString(row.payload, "mode");
-        return mode === "copy-previous" || mode === "copyPrevious";
-      })
-      .map((row) => payloadRequiredString(row.payload, "template_exercise_id")),
-  );
-  const historyExerciseIds = [
-    ...new Set(
-      templateExercises
-        .filter((row) => copyPreviousTemplateExerciseIds.has(row.id))
-        .map((row) => payloadRequiredString(row.payload, "exercise_id")),
-    ),
-  ];
-  const [exercises, history] = await Promise.all([
+  const [exercises, candidates] = await Promise.all([
     catalogStore.getExercisesByIds({ userId, exerciseIds }),
-    store.loadMaterializeHistory({
-      userId,
-      exerciseIds: historyExerciseIds,
-    }),
+    store.loadMemoryCandidates({ userId, exerciseIds }),
   ]);
+  // Memory is resolved for the Workout about to be written: it has no id
+  // yet, so it can never remember itself.
+  const current = {
+    id: null,
+    startedAt: startedAt ?? new Date(request.startedAt ?? Date.now()),
+    workoutTemplateId: request.workoutTemplateId,
+  };
   const exerciseById = new Map(
     exercises.map((exercise) => [exercise.id, exercise]),
   );
@@ -902,11 +920,7 @@ export async function prepareAgentPlanMaterialize({
       }
       prescriptionInputs.push({
         mode,
-        fixedValues: mode === "fixed" ? values : null,
-        lastPerformedValues:
-          mode === "copyPrevious"
-            ? (history.lastPerformedValuesByExerciseId[exerciseId] ?? null)
-            : null,
+        targets: mode === "fixed" ? values : null,
         repeat,
         restAfterSeconds,
       });
@@ -915,8 +929,12 @@ export async function prepareAgentPlanMaterialize({
     inputs.push({
       exerciseId,
       dimensions: exercise.dimensions,
-      defaultLoadUnit:
-        history.defaultLoadUnitsByExerciseId[exerciseId] ?? "kilogram",
+      rememberedSets: rememberSets({
+        current,
+        dimensions: exercise.dimensions,
+        workouts: candidates.workouts,
+        sets: candidates.sets.filter((set) => set.exerciseId === exerciseId),
+      }),
       prescriptions: prescriptionInputs,
     });
   }
@@ -994,8 +1012,8 @@ export function createDrizzleAgentPlanMaterializeStore(
       );
     },
 
-    async loadMaterializeHistory({ userId, exerciseIds }) {
-      return loadDrizzleMaterializeHistory(db, userId, exerciseIds);
+    async loadMemoryCandidates({ userId, exerciseIds }) {
+      return loadDrizzleMemoryCandidates(db, userId, exerciseIds);
     },
 
     async writeMaterialization({
@@ -1279,71 +1297,99 @@ async function loadDrizzleMaterializeSource(
   };
 }
 
-async function loadDrizzleMaterializeHistory(
+/**
+ * The memory query (docs/designs/exercise-memory.md, Technical Plan
+ * section 3): one read over the jsonb payloads for every exercise of the
+ * Template. It filters only by exercise id, not deleted and completed, and
+ * never orders; `started_at` is read as timestamptz and passed as an
+ * instant. Every other rule and tie-break lives in `rememberSets`, which the
+ * app runs on the same candidates.
+ */
+async function loadDrizzleMemoryCandidates(
   db: ServerDatabase,
   userId: string,
   exerciseIds: string[],
-): Promise<AgentPlanMaterializeHistory> {
+): Promise<AgentPlanMaterializeMemoryCandidates> {
   if (exerciseIds.length === 0) {
-    return {
-      lastPerformedValuesByExerciseId: {},
-      defaultLoadUnitsByExerciseId: {},
-    };
+    return { workouts: [], sets: [] };
   }
-  const loggedSetExerciseId = sql<string>`${schema.loggedSets.payload} ->> 'exercise_id'`;
-  const [setRows, exerciseRows] = await Promise.all([
-    db
-      .selectDistinctOn([loggedSetExerciseId], {
-        id: schema.loggedSets.id,
-        payload: schema.loggedSets.payload,
-      })
-      .from(schema.loggedSets)
-      .where(
-        and(
-          eq(schema.loggedSets.userId, userId),
-          isNull(schema.loggedSets.deletedAt),
-          inArray(loggedSetExerciseId, exerciseIds),
-          sql`coalesce(${schema.loggedSets.payload} ->> 'is_completed', 'false') = 'true'`,
-        ),
-      )
-      .orderBy(
-        loggedSetExerciseId,
-        sql`${schema.loggedSets.payload} ->> 'performed_at' desc nulls last`,
-        desc(schema.loggedSets.id),
+  const setWorkoutId = sql<string>`${schema.loggedSets.payload} ->> 'workout_id'`;
+  const rows = await db
+    .select({
+      id: schema.loggedSets.id,
+      payload: schema.loggedSets.payload,
+      workoutId: schema.workoutSessions.id,
+      workoutStartedAt: sql<Date>`(${schema.workoutSessions.payload} ->> 'started_at')::timestamptz`,
+      workoutDeletedAt: schema.workoutSessions.deletedAt,
+      linkId: sql<string | null>`${schema.templateLinks.id}`,
+      linkWorkoutTemplateId: sql<
+        string | null
+      >`${schema.templateLinks.payload} ->> 'workout_template_id'`,
+    })
+    .from(schema.loggedSets)
+    .innerJoin(
+      schema.workoutSessions,
+      and(
+        eq(schema.workoutSessions.userId, userId),
+        eq(schema.workoutSessions.id, setWorkoutId),
       ),
-    db
-      .select({
-        id: schema.exercises.id,
-        payload: schema.exercises.payload,
-      })
-      .from(schema.exercises)
-      .where(
-        and(
-          eq(schema.exercises.userId, userId),
-          inArray(schema.exercises.id, exerciseIds),
-        ),
+    )
+    .leftJoin(
+      schema.templateLinks,
+      and(
+        eq(schema.templateLinks.userId, userId),
+        sql`${schema.templateLinks.payload} ->> 'workout_id' = ${setWorkoutId}`,
+        isNull(schema.templateLinks.deletedAt),
       ),
-  ]);
-
-  const lastPerformedValuesByExerciseId: Record<
-    string,
-    AgentPlanMaterializeValues
-  > = {};
-  for (const row of setRows) {
-    const exerciseId = payloadRequiredString(row.payload, "exercise_id");
-    lastPerformedValuesByExerciseId[exerciseId] = dimensionValuesFromPayload(
-      row.payload,
+    )
+    .where(
+      and(
+        eq(schema.loggedSets.userId, userId),
+        isNull(schema.loggedSets.deletedAt),
+        inArray(sql`${schema.loggedSets.payload} ->> 'exercise_id'`, exerciseIds),
+        sql`coalesce(${schema.loggedSets.payload} ->> 'is_completed', 'false') = 'true'`,
+      ),
     );
+
+  const workoutById = new Map<string, MemoryCandidateWorkout>();
+  const linkIdByWorkoutId = new Map<string, string>();
+  const setById = new Map<string, AgentPlanMaterializeMemoryCandidateSet>();
+  for (const row of rows) {
+    // A Workout has at most one active Template Link; should a sync race
+    // ever leave two, the smallest link id decides (by code unit, as the
+    // app does), so the choice never depends on row order.
+    const linkId: string | null = row.linkId;
+    const linkTemplateId: string | null = row.linkWorkoutTemplateId;
+    const knownLinkId = linkIdByWorkoutId.get(row.workoutId);
+    const takesLink =
+      linkId !== null &&
+      linkTemplateId !== null &&
+      (knownLinkId === undefined || linkId < knownLinkId);
+    if (takesLink) {
+      linkIdByWorkoutId.set(row.workoutId, linkId);
+    }
+    const known = workoutById.get(row.workoutId);
+    if (known === undefined || takesLink) {
+      workoutById.set(row.workoutId, {
+        id: row.workoutId,
+        startedAt: new Date(row.workoutStartedAt),
+        deleted: row.workoutDeletedAt !== null,
+        workoutTemplateId: takesLink
+          ? linkTemplateId
+          : (known?.workoutTemplateId ?? null),
+      });
+    }
+    setById.set(row.id, {
+      id: row.id,
+      exerciseId: payloadRequiredString(row.payload, "exercise_id"),
+      workoutId: row.workoutId,
+      position: payloadNumber(row.payload, "position"),
+      deleted: false,
+      completed: true,
+      values: dimensionValuesFromPayload(row.payload) as MemoryValues,
+    });
   }
-  const defaultLoadUnitsByExerciseId: Record<string, "kilogram" | "pound"> = {};
-  for (const row of exerciseRows) {
-    defaultLoadUnitsByExerciseId[row.id] =
-      row.payload.default_load_unit === "pound" ? "pound" : "kilogram";
-  }
-  return {
-    lastPerformedValuesByExerciseId,
-    defaultLoadUnitsByExerciseId,
-  };
+  return { workouts: [...workoutById.values()], sets: [...setById.values()] };
 }
 
 async function readDrizzleMaterializeReceipt(
@@ -1509,33 +1555,19 @@ function materializeIssue({
   });
 }
 
-function requireFixedValues(
+function requireTargets(
   values: AgentPlanMaterializeValues | null,
-): AgentPlanMaterializeValues {
+): MemoryValues {
   if (values === null) {
-    throw new Error("A fixed Prescription requires values.");
+    throw new Error("A fixed Prescription requires targets.");
   }
-  return values;
+  return values as MemoryValues;
 }
 
-function zeroValuesForExercise(
-  exercise: AgentPlanMaterializeExerciseInput,
-): AgentPlanMaterializeValues {
-  const values: Record<string, { entered: string; unit: string }> = {};
-  for (const dimension of exercise.dimensions) {
-    values[dimension] = {
-      entered: "0",
-      unit:
-        dimension === "load"
-          ? exercise.defaultLoadUnit
-          : dimension === "reps"
-            ? "repetition"
-            : dimension === "duration"
-              ? "second"
-              : "kilometer",
-    };
-  }
-  return AgentSetValidationValuesSchema.parse(values);
+/** `values` without its load: a Template never supplies a load. */
+function withoutLoad(values: MemoryValues): MemoryValues {
+  const { load: _load, ...rest } = values;
+  return rest;
 }
 
 function dimensionValuesFromPayload(

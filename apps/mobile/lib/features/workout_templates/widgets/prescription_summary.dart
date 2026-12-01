@@ -4,8 +4,13 @@ import '../../../domain/training/training_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../repositories/workout_template_feature_repository.dart';
 
-/// One Prescription as a single line, such as
-/// "3 × (60 kg · 10 reps, Rest after 90 sec)" or "3 × (Copy previous values)".
+/// One Prescription as a single line, such as "3 × 8 reps",
+/// "3 × 8 reps · 60 sec, Rest after 90 sec" or "3 sets".
+///
+/// The summary never shows load: a Workout Template plans sets and targets,
+/// and the load comes from Exercise Memory when the Template is started
+/// (docs/designs/exercise-memory.md, item 11). A load still stored on an old
+/// row is ignored here like everywhere else that reads a Prescription.
 ///
 /// Shared by the Template editor and the Routines preview so a Prescription
 /// reads the same wherever it is shown; a change to the format changes both.
@@ -15,31 +20,39 @@ String prescriptionSummary(
   PrescriptionDetail prescription,
 ) {
   final l10n = context.l10n;
-  final valueSummary =
-      prescription.mode == TemplatePrescriptionMode.copyPrevious
-          ? l10n.workoutTemplatePrescriptionCopyPreviousSummary
-          : exercise.type.isCompletionOnly
-              ? l10n.workoutTemplatePrescriptionCompletion
-              : exercise.type.dimensions
-                  .map((dimension) {
-                    final value = prescription.values.valueFor(dimension);
-                    if (value == null) {
-                      return '';
-                    }
-                    return '${value.entered} '
-                        '${trainingUnitLabel(context, value.unit)}';
-                  })
-                  .where((segment) => segment.isNotEmpty)
-                  .join(' · ');
-  final details = <String>[valueSummary];
+  final targets = prescription.mode == TemplatePrescriptionMode.copyPrevious
+      ? const <String>[]
+      : exercise.type.dimensions
+          .where((dimension) => dimension != DimensionId.load)
+          .map((dimension) {
+            final value = prescription.values.valueFor(dimension);
+            if (value == null) {
+              return '';
+            }
+            if (dimension == DimensionId.reps) {
+              return l10n.prescriptionSummaryReps(value.entered);
+            }
+            return '${value.entered} '
+                '${trainingUnitLabel(context, value.unit)}';
+          })
+          .where((segment) => segment.isNotEmpty)
+          .toList(growable: false);
+  final buffer = StringBuffer(
+    targets.isEmpty
+        ? l10n.prescriptionSummarySets(prescription.repeat)
+        : '${prescription.repeat} × ${targets.join(' · ')}',
+  );
+  if (prescription.mode == TemplatePrescriptionMode.copyPrevious) {
+    buffer.write(' · ${l10n.workoutTemplatePrescriptionCopyPreviousSummary}');
+  }
   if (prescription.restAfter != null) {
-    details.add(
-      '${l10n.workoutTemplatePrescriptionRestAfter} '
+    buffer.write(
+      ', ${l10n.workoutTemplatePrescriptionRestAfter} '
       '${prescription.restAfter!.inSeconds} '
       '${l10n.workoutTemplatePrescriptionSeconds}',
     );
   }
-  return '${prescription.repeat} × (${details.join(', ')})';
+  return buffer.toString();
 }
 
 /// The short label a Training Unit is written with after a value ("kg").

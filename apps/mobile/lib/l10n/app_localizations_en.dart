@@ -1291,6 +1291,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get trainingEnterLoad => 'Enter a load';
+
+  @override
+  String get trainingNoLoadPlaceholder => '–';
+
+  @override
+  String get trainingNoLoadYet => 'no load yet';
+
+  @override
   String trainingSetNotLogged(String reason) {
     return 'Set not logged: $reason';
   }
@@ -1556,8 +1565,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workoutTemplatePrescriptionCopyPrevious => 'Copy previous';
 
   @override
-  String get workoutTemplatePrescriptionCopyPreviousHelp =>
-      'Use the values from the previous session when this workout is started.';
+  String get prescriptionCopyPreviousHelper => 'Every value from last time';
+
+  @override
+  String prescriptionSummarySets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sets',
+      one: '1 set',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String prescriptionSummaryReps(String reps) {
+    return '$reps reps';
+  }
 
   @override
   String get workoutTemplatePrescriptionRepeat => 'Repeat';

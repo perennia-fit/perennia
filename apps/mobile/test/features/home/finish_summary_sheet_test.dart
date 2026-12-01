@@ -279,6 +279,8 @@ void main() {
       template.exercises.map((exercise) => exercise.exerciseId),
       [fixture.deadliftId, fixture.legPressId],
     );
+    // Four Deadlift sets: the merge grows the planned Prescription by one
+    // and keeps its targets, whatever loads were lifted.
     expect(template.exercises.first.prescriptions.single.repeat, 4);
 
     expect(find.text('Update saved workout'), findsNothing);
@@ -454,7 +456,7 @@ void main() {
         entryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _weightReps('140', '5'),
+          values: _reps('5'),
           repeat: 3,
         ),
       );
@@ -483,6 +485,115 @@ void main() {
     );
 
     expect(find.text('Lower B'), findsOneWidget);
+    expect(find.byKey(FinishSummarySheet.updateTemplateKey), findsNothing);
+  });
+
+  _testSheet('CUJ 10: added, extra and swiped-away sets show the Update row', (
+    tester,
+  ) async {
+    final fixture = (await tester.runAsync(() async {
+      final push = await _createPushA(repositories);
+      final dipsId = await repositories.exercises.create(
+        ExerciseDraft(name: 'Dips', type: _loadReps),
+      );
+      await repositories.sets.create(
+        LoggedSetDraft(
+          workoutId: push.workoutId,
+          exerciseId: push.benchId,
+          position:
+              await repositories.sets.nextPositionForWorkout(push.workoutId),
+          values: _weightReps('100', '5'),
+          isCompleted: true,
+        ),
+      );
+      final tricepsSets =
+          (await repositories.sets.listActiveForWorkout(push.workoutId))
+              .where((set) => set.exerciseId == push.tricepsId);
+      await repositories.sets.softDelete(tricepsSets.first.id);
+      await repositories.workoutExercises.create(
+        WorkoutExerciseDraft(workoutId: push.workoutId, exerciseId: dipsId),
+      );
+      await repositories.sets.create(
+        LoggedSetDraft(
+          workoutId: push.workoutId,
+          exerciseId: dipsId,
+          position:
+              await repositories.sets.nextPositionForWorkout(push.workoutId),
+          values: _weightReps('20', '10'),
+          isCompleted: true,
+        ),
+      );
+      final summary = await repositories.templateDivergence.summaryForWorkout(
+        push.workoutId,
+      );
+      return (workoutId: push.workoutId, summary: summary);
+    }))!;
+
+    await _openSheet(
+      tester,
+      repositories,
+      fixture.workoutId,
+      divergenceSummary: fixture.summary,
+      progress: const StubProgressFeatureRepository(),
+    );
+    await _waitFor(
+      tester,
+      () => _isShown(find.byKey(FinishSummarySheet.updateTemplateKey)),
+    );
+
+    expect(_textsUnder(tester, FinishSummarySheet.templateChangesKey), [
+      'Changes from saved workout',
+      'Add Dips',
+      'Bench Press: sets changed',
+      'Triceps Pushdown: sets changed',
+      'Update saved workout',
+    ]);
+  });
+
+  _testSheet('CUJ 11: a normal session has no Update row', (tester) async {
+    final fixture = (await tester.runAsync(() async {
+      final push = await _createPushA(repositories);
+      final sets = await repositories.sets.listActiveForWorkout(push.workoutId);
+      final bench = sets.where((set) => set.exerciseId == push.benchId);
+      for (final set in bench) {
+        await repositories.sets.updateValues(
+          set.id,
+          values: _weightReps('110', '3'),
+        );
+        await repositories.sets.setCompleted(set.id, isCompleted: true);
+      }
+      final triceps =
+          sets.where((set) => set.exerciseId == push.tricepsId).toList();
+      await repositories.sets.setCompleted(triceps[0].id, isCompleted: true);
+      await repositories.sets.setCompleted(triceps[0].id, isCompleted: false);
+      final workoutExercises = await repositories.workoutExercises
+          .listActiveForWorkout(push.workoutId);
+      await repositories.workoutExercises.reorderForWorkout(
+        workoutId: push.workoutId,
+        orderedIds: workoutExercises.reversed
+            .map((exercise) => exercise.id)
+            .toList(growable: false),
+      );
+      final summary = await repositories.templateDivergence.summaryForWorkout(
+        push.workoutId,
+      );
+      return (workoutId: push.workoutId, summary: summary);
+    }))!;
+    expect(fixture.summary!.hasDivergence, isFalse);
+
+    await _openSheet(
+      tester,
+      repositories,
+      fixture.workoutId,
+      divergenceSummary: fixture.summary,
+      progress: const StubProgressFeatureRepository(),
+    );
+    await _waitFor(
+      tester,
+      () => _isShown(find.byKey(FinishSummarySheet.copySummaryKey)),
+    );
+
+    expect(find.text('Push A'), findsOneWidget);
     expect(find.byKey(FinishSummarySheet.updateTemplateKey), findsNothing);
   });
 
@@ -988,11 +1099,7 @@ Future<_LowerB> _createLowerB(
   final templateId = await repositories.workoutTemplates.create(
     const WorkoutTemplateDraft(name: 'Lower B'),
   );
-  for (final (exerciseId, load) in <(String, String)>[
-    (deadliftId, '140'),
-    (legPressId, '200'),
-    (hipThrustId, '100'),
-  ]) {
+  for (final exerciseId in <String>[deadliftId, legPressId, hipThrustId]) {
     final entryId = await repositories.workoutTemplates.addExercise(
       templateId,
       exerciseId,
@@ -1001,7 +1108,7 @@ Future<_LowerB> _createLowerB(
       entryId,
       PrescriptionDraft(
         mode: PrescriptionMode.fixed,
-        values: _weightReps(load, '5'),
+        values: _reps('5'),
         repeat: 3,
       ),
     );
@@ -1052,6 +1159,45 @@ Future<_LowerB> _createLowerB(
     hipThrustId: hipThrustId,
     divergenceSummary: divergenceSummary!,
   );
+}
+
+/// Push A for CUJ 10 and 11: Bench Press 3 x 5 and Triceps Pushdown 3 x 12,
+/// materialized into a Workout.
+Future<({String workoutId, String benchId, String tricepsId})> _createPushA(
+  TrainingRepositories repositories,
+) async {
+  final benchId = await repositories.exercises.create(
+    ExerciseDraft(name: 'Bench Press', type: _loadReps),
+  );
+  final tricepsId = await repositories.exercises.create(
+    ExerciseDraft(name: 'Triceps Pushdown', type: _loadReps),
+  );
+  final templateId = await repositories.workoutTemplates.create(
+    const WorkoutTemplateDraft(name: 'Push A'),
+  );
+  for (final (exerciseId, reps) in <(String, String)>[
+    (benchId, '5'),
+    (tricepsId, '12'),
+  ]) {
+    final entryId = await repositories.workoutTemplates.addExercise(
+      templateId,
+      exerciseId,
+    );
+    await repositories.workoutTemplates.addPrescription(
+      entryId,
+      PrescriptionDraft(
+        mode: PrescriptionMode.fixed,
+        values: _reps(reps),
+        repeat: 3,
+      ),
+    );
+  }
+  final workoutId = (await repositories.templateMaterialize.materialize(
+    TemplateMaterializeRequest(workoutTemplateId: templateId),
+    now: DateTime(2026, 11, 3, 7),
+  ))
+      .workoutId;
+  return (workoutId: workoutId, benchId: benchId, tricepsId: tricepsId);
 }
 
 class _LowerB {
@@ -1318,4 +1464,15 @@ class _HeldDivergenceRepository extends _FakeDivergenceRepository {
     await _onRead();
     return null;
   }
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

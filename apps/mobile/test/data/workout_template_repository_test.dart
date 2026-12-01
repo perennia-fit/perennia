@@ -120,7 +120,7 @@ void main() {
         squatEntryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadReps(load: '100', reps: '5'),
+          values: _reps('5'),
           repeat: 3,
           restAfter: const Duration(seconds: 180),
         ),
@@ -143,7 +143,7 @@ void main() {
         workingSetId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadReps(load: '102.5', reps: '5'),
+          values: _reps('5'),
           repeat: 4,
           restAfter: const Duration(seconds: 210),
         ),
@@ -175,7 +175,9 @@ void main() {
       );
       expect(squat.prescriptions.first.mode, PrescriptionMode.copyPrevious);
       expect(squat.prescriptions.first.values.dimensionIds, isEmpty);
-      expect(squat.prescriptions.last.values.load?.entered, '102.5');
+      // A Template never stores a load: memory supplies it at materialize.
+      expect(squat.prescriptions.last.values.load, isNull);
+      expect(squat.prescriptions.last.values.reps?.entered, '5');
       expect(squat.prescriptions.last.repeat, 4);
       expect(squat.prescriptions.last.restAfter, const Duration(seconds: 210));
 
@@ -227,7 +229,7 @@ void main() {
         entryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _loadReps(load: '80', reps: '8'),
+          values: _reps('8'),
         ),
       );
 
@@ -318,7 +320,7 @@ void main() {
           entryId,
           PrescriptionDraft(
             mode: PrescriptionMode.fixed,
-            values: _loadReps(load: '-1', reps: '5'),
+            values: _reps('-1'),
           ),
           batchId: 'invalid-prescription',
         ),
@@ -329,16 +331,64 @@ void main() {
             .where((entry) => entry.batchId == 'invalid-prescription'),
         isEmpty,
       );
+      // A dimension the exercise does not record is refused.
       await expectLater(
         repositories.workoutTemplates.addPrescription(
           entryId,
           PrescriptionDraft(
             mode: PrescriptionMode.fixed,
-            values: LoggedSet.completion(),
+            values: LoggedSet.fromValues(const <SetDimensionValue>[
+              SetDimensionValue(
+                dimension: DimensionId.duration,
+                entered: '60',
+                unit: TrainingUnit.second,
+              ),
+            ]),
           ),
         ),
         throwsArgumentError,
       );
+      // A subset of the dimensions saves: reps alone on a load-and-reps
+      // exercise, and no values at all (Exercise Memory, item 8).
+      final repsOnlyId = await repositories.workoutTemplates.addPrescription(
+        entryId,
+        PrescriptionDraft(
+          mode: PrescriptionMode.fixed,
+          values: LoggedSet.fromValues(const <SetDimensionValue>[
+            SetDimensionValue(
+              dimension: DimensionId.reps,
+              entered: '8',
+              unit: TrainingUnit.repetition,
+            ),
+          ]),
+          repeat: 3,
+        ),
+      );
+      final noValuesId = await repositories.workoutTemplates.addPrescription(
+        entryId,
+        PrescriptionDraft(
+          mode: PrescriptionMode.fixed,
+          values: LoggedSet.completion(),
+        ),
+      );
+      final saved = (await repositories.workoutTemplates.getById(templateId))!
+          .exercises
+          .single
+          .prescriptions;
+      expect(
+        saved.firstWhere((p) => p.id == repsOnlyId).values.dimensionIds,
+        <DimensionId>[DimensionId.reps],
+      );
+      expect(
+        saved.firstWhere((p) => p.id == noValuesId).values.dimensionIds,
+        isEmpty,
+      );
+      final rawLoads = await (database.select(database.prescriptions)
+            ..where((row) => row.id.isIn(<String>[repsOnlyId, noValuesId])))
+          .map((row) => <Object?>[row.loadValue, row.loadUnit, row.loadEntered])
+          .get();
+      expect(rawLoads, hasLength(2));
+      expect(rawLoads.expand((columns) => columns), everyElement(isNull));
 
       await expectLater(
         repositories.workoutTemplates.reorderExercises(
@@ -358,6 +408,99 @@ void main() {
       expect(
         (await repositories.activityLog.listEntries())
             .where((entry) => entry.batchId == 'invalid-reorder'),
+        isEmpty,
+      );
+    });
+
+    test('addPrescription with a load throws and writes nothing', () async {
+      final exerciseId = await _createExercise(
+        repositories,
+        name: 'Bench Press',
+        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+      );
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Push'),
+      );
+      final entryId = await repositories.workoutTemplates.addExercise(
+        templateId,
+        exerciseId,
+      );
+
+      for (final mode in PrescriptionMode.values) {
+        await expectLater(
+          repositories.workoutTemplates.addPrescription(
+            entryId,
+            PrescriptionDraft(
+              mode: mode,
+              values: _loadReps(load: '80', reps: '8'),
+            ),
+            batchId: 'load-add-${mode.name}',
+          ),
+          throwsA(
+            isA<SetValidationException>().having(
+              (error) => error.errors.map((issue) => issue.rule),
+              'rules',
+              contains('prescription_load_forbidden'),
+            ),
+          ),
+          reason: mode.name,
+        );
+      }
+      expect(await database.select(database.prescriptions).get(), isEmpty);
+      expect(
+        (await repositories.activityLog.listEntries()).where(
+          (entry) => entry.batchId.startsWith('load-add-'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('updatePrescription with a load throws and leaves the row unchanged',
+        () async {
+      final exerciseId = await _createExercise(
+        repositories,
+        name: 'Bench Press',
+        dimensions: const <DimensionId>[DimensionId.load, DimensionId.reps],
+      );
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Push'),
+      );
+      final entryId = await repositories.workoutTemplates.addExercise(
+        templateId,
+        exerciseId,
+      );
+      final prescriptionId =
+          await repositories.workoutTemplates.addPrescription(
+        entryId,
+        PrescriptionDraft(
+          mode: PrescriptionMode.fixed,
+          values: _reps('8'),
+          repeat: 3,
+        ),
+      );
+      final before = await (database.select(database.prescriptions)
+            ..where((row) => row.id.equals(prescriptionId)))
+          .getSingle();
+
+      await expectLater(
+        repositories.workoutTemplates.updatePrescription(
+          prescriptionId,
+          PrescriptionDraft(
+            mode: PrescriptionMode.fixed,
+            values: _loadReps(load: '80', reps: '10'),
+            repeat: 4,
+          ),
+          batchId: 'load-update',
+        ),
+        throwsA(isA<SetValidationException>()),
+      );
+      final after = await (database.select(database.prescriptions)
+            ..where((row) => row.id.equals(prescriptionId)))
+          .getSingle();
+      expect(after, before);
+      expect(
+        (await repositories.activityLog.listEntries())
+            .where((entry) => entry.batchId == 'load-update'),
         isEmpty,
       );
     });
@@ -454,6 +597,16 @@ Future<String> _createExercise(
   return repositories.exercises.create(
     ExerciseDraft(name: name, type: ExerciseType(dimensions)),
   );
+}
+
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }
 
 LoggedSet _loadReps({required String load, required String reps}) {

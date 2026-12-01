@@ -5853,6 +5853,388 @@ void main() {
       }
     });
   });
+
+  group('Exercise Memory', () {
+    late AppDatabase database;
+    late TrainingRepositories repositories;
+
+    setUp(() {
+      database = AppDatabase.inMemory();
+      repositories = TrainingRepositories(database);
+    });
+
+    tearDown(() async {
+      await database.close();
+    });
+
+    /// An earlier Workout, before every fixture Workout, in which
+    /// [exerciseId] was performed as [values], in order.
+    Future<String> performedEarlier(
+      String exerciseId,
+      List<LoggedSet> values,
+    ) async {
+      final workoutId = await repositories.workoutSessions.create(
+        WorkoutSessionDraft(
+          startedAt: DateTime.utc(2026, 10, 30, 6),
+          timezone: 'UTC',
+        ),
+      );
+      for (var index = 0; index < values.length; index += 1) {
+        await repositories.sets.create(
+          LoggedSetDraft(
+            workoutId: workoutId,
+            exerciseId: exerciseId,
+            position: index,
+            values: values[index],
+            isCompleted: true,
+          ),
+        );
+      }
+      return workoutId;
+    }
+
+    bool loadFieldHasFocus(WidgetTester tester) {
+      return tester
+          .widget<TextField>(
+            find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load)),
+          )
+          .focusNode!
+          .hasFocus;
+    }
+
+    void expectEnterLoadNotice(WidgetTester tester) {
+      // The strip's crossfade may still hold the previous Notice.
+      final notice = find.byKey(TrainingScreen.enterLoadNoticeKey).last;
+      expect(_inRestStrip(notice), findsOneWidget);
+      expect(tester.widget<Text>(notice).data, 'Enter a load');
+      expect(
+        find.ancestor(
+          of: notice,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    _testTrainingScreen(
+        'CUJ 5: no load yet renders a dash, an empty load logs nothing, '
+        'and the first load typed fills the later Sets', (tester) async {
+      final plan = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Bench Press',
+          planned: List<LoggedSet>.filled(3, _repsValues('8')),
+        ),
+      ))!;
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        plan.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+
+      expect(
+        find.descendant(
+          of: find.byKey(TrainingScreen.setTileKey(plan.setIds[1])),
+          matching: find.text('– kg x 8'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _rowLabel(tester, plan.setIds[0]),
+        'Set 1, next, no load yet kg x 8',
+      );
+      expect(
+        _fieldText(
+          tester,
+          TrainingScreen.dimensionFieldKey(DimensionId.load),
+        ),
+        isEmpty,
+      );
+
+      for (final entered in <String>['', '  ', '.']) {
+        await tester.enterText(
+          find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load)),
+          entered,
+        );
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        await tester.tap(find.byKey(TrainingScreen.logSetButtonKey));
+        await _settle(tester);
+
+        final sets =
+            (await tester.runAsync(() => _setsOf(repositories, plan)))!;
+        expect(sets.any((set) => set.isCompleted), isFalse);
+        expect(sets.every((set) => set.values.load == null), isTrue);
+        expectEnterLoadNotice(tester);
+        expect(loadFieldHasFocus(tester), isTrue);
+      }
+
+      await tester.enterText(
+        find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        '60',
+      );
+      await tester.tap(find.byKey(TrainingScreen.logSetButtonKey));
+      await _settle(tester);
+
+      final sets = (await tester.runAsync(() => _setsOf(repositories, plan)))!;
+      expect(sets.map((set) => set.isCompleted), <bool>[true, false, false]);
+      expect(
+        sets.map((set) => set.values),
+        List<LoggedSet>.filled(3, _loadRepsValues(load: '60', reps: '8')),
+      );
+      expect(
+        find.text('Set 1 logged · 2 later sets updated'),
+        findsOneWidget,
+      );
+    });
+
+    _testTrainingScreen(
+        'Update of a Performed Set with an empty load writes nothing',
+        (tester) async {
+      final plan = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Bench Press',
+          planned: <LoggedSet>[
+            _loadRepsValues(load: '60', reps: '8'),
+            _loadRepsValues(load: '60', reps: '8'),
+          ],
+          performedCount: 1,
+        ),
+      ))!;
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        plan.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+      await tester.tap(find.byKey(TrainingScreen.setTileKey(plan.setIds[0])));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        ' ',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.tap(find.byKey(TrainingScreen.updateSetButtonKey));
+      await _settle(tester);
+
+      final sets = (await tester.runAsync(() => _setsOf(repositories, plan)))!;
+      expect(sets[0].values, _loadRepsValues(load: '60', reps: '8'));
+      expect(find.byKey(TrainingScreen.updateSetButtonKey), findsOneWidget);
+      expectEnterLoadNotice(tester);
+      expect(loadFieldHasFocus(tester), isTrue);
+    });
+
+    _testTrainingScreen(
+        'an exercise with no Sets here shows its remembered values in '
+        'their stored units, and Add set copies them', (tester) async {
+      final plan = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Deadlift',
+          planned: const <LoggedSet>[],
+        ),
+      ))!;
+      final pounds = LoggedSet.fromValues(const <SetDimensionValue>[
+        SetDimensionValue(
+          dimension: DimensionId.load,
+          entered: '185',
+          unit: TrainingUnit.pound,
+        ),
+        SetDimensionValue(
+          dimension: DimensionId.reps,
+          entered: '5',
+          unit: TrainingUnit.repetition,
+        ),
+      ]);
+      await tester.runAsync(
+        () => performedEarlier(plan.exerciseId, <LoggedSet>[pounds]),
+      );
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        plan.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+
+      final loadField =
+          find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load));
+      expect(
+        _fieldText(tester, TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        '185',
+      );
+      expect(
+        find.descendant(of: loadField, matching: find.text('lb')),
+        findsOneWidget,
+      );
+      expect(
+        _fieldText(tester, TrainingScreen.dimensionFieldKey(DimensionId.reps)),
+        '5',
+      );
+
+      await tester.tap(find.byKey(TrainingScreen.addSetButtonKey));
+      await _settle(tester);
+      final sets = (await tester.runAsync(() => _setsOf(repositories, plan)))!;
+      expect(sets.single.isCompleted, isFalse);
+      expect(sets.single.values, pounds);
+    });
+
+    _testTrainingScreen(
+        'the form prefers this visit\'s values, then memory with no Sets '
+        'here, then the exercise\'s last Set here', (tester) async {
+      final plan = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Bench Press',
+          planned: <LoggedSet>[_loadRepsValues(load: '90', reps: '6')],
+          performedCount: 1,
+        ),
+      ))!;
+      await tester.runAsync(
+        () => performedEarlier(
+          plan.exerciseId,
+          <LoggedSet>[_loadRepsValues(load: '100', reps: '5')],
+        ),
+      );
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        plan.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+
+      // Step 3: the exercise has a Set here, so its last Set wins over
+      // the remembered 100 kg.
+      expect(
+        _fieldText(tester, TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        '90',
+      );
+      expect(
+        _fieldText(tester, TrainingScreen.dimensionFieldKey(DimensionId.reps)),
+        '6',
+      );
+
+      // Step 1: after a Set logged in this visit, the form keeps it.
+      await tester.enterText(
+        find.byKey(TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        '95',
+      );
+      await tester.tap(find.byKey(TrainingScreen.logSetButtonKey));
+      await _settle(tester);
+      expect(
+        _fieldText(tester, TrainingScreen.dimensionFieldKey(DimensionId.load)),
+        '95',
+      );
+    });
+
+    _testTrainingScreen(
+        'Add round: a member with Sets copies its last Set; one with none '
+        'takes its first remembered Set, with no rest', (tester) async {
+      final bench = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Bench Press',
+          planned: <LoggedSet>[_loadRepsValues(load: '60', reps: '10')],
+          performedCount: 1,
+          rest: const Duration(seconds: 90),
+        ),
+      ))!;
+      final row = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          workoutId: bench.workoutId,
+          name: 'Cable Row',
+          planned: const <LoggedSet>[],
+        ),
+      ))!;
+      await tester.runAsync(
+        () => performedEarlier(row.exerciseId, <LoggedSet>[
+          _loadRepsValues(load: '40', reps: '12'),
+          _loadRepsValues(load: '35', reps: '12'),
+        ]),
+      );
+      await tester.runAsync(
+        () => repositories.exerciseGroups.create(
+          ExerciseGroupDraft(
+            workoutId: bench.workoutId,
+            name: 'Pair',
+            colorHex: '#2F6FED',
+            workoutExerciseIds: <String>[
+              bench.workoutExerciseId,
+              row.workoutExerciseId,
+            ],
+          ),
+        ),
+      );
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        bench.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byKey(TrainingScreen.addRoundButtonKey));
+      await _settle(tester);
+
+      final benchSets =
+          (await tester.runAsync(() => _setsOf(repositories, bench)))!;
+      expect(benchSets, hasLength(2));
+      expect(benchSets.last.isCompleted, isFalse);
+      expect(benchSets.last.values, _loadRepsValues(load: '60', reps: '10'));
+      expect(benchSets.last.plannedRestAfter, const Duration(seconds: 90));
+      final rowSets =
+          (await tester.runAsync(() => _setsOf(repositories, row)))!;
+      expect(rowSets.single.isCompleted, isFalse);
+      expect(rowSets.single.values, _loadRepsValues(load: '40', reps: '12'));
+      expect(rowSets.single.plannedRestAfter, isNull);
+    });
+
+    _testTrainingScreen(
+        'a remembered plan repeats in two taps with no later sets updated',
+        (tester) async {
+      final plan = (await tester.runAsync(
+        () => _createPlannedExercise(
+          repositories,
+          name: 'Bench Press',
+          planned: <LoggedSet>[
+            _loadRepsValues(load: '80', reps: '8'),
+            _loadRepsValues(load: '80', reps: '8'),
+            _loadRepsValues(load: '75', reps: '8'),
+          ],
+        ),
+      ))!;
+      await _pumpTrainingScreen(
+        tester,
+        repositories,
+        plan.workoutExerciseId,
+        liveSets: true,
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byKey(TrainingScreen.logSetButtonKey));
+      await _settle(tester);
+
+      final sets = (await tester.runAsync(() => _setsOf(repositories, plan)))!;
+      expect(sets.map((set) => set.isCompleted), <bool>[true, false, false]);
+      expect(sets.map((set) => set.values), <LoggedSet>[
+        _loadRepsValues(load: '80', reps: '8'),
+        _loadRepsValues(load: '80', reps: '8'),
+        _loadRepsValues(load: '75', reps: '8'),
+      ]);
+      expect(_inRestStrip(find.text('Set 1 logged')), findsOneWidget);
+      expect(find.textContaining('later set'), findsNothing);
+    });
+  });
 }
 
 /// A widget test of the Training Screen that always tears the tree down
@@ -5991,11 +6373,10 @@ Future<void> _pumpTrainingScreen(
   final initialExercise = await tester.runAsync(
     () => repositories.exercises.getById(initialWorkoutExercise!.exerciseId),
   );
-  final initialPriorSet = await tester.runAsync(
-    () => repositories.sets.findLatestPriorForExercise(
-      exerciseId: initialWorkoutExercise!.exerciseId,
-      beforeWorkoutId: initialWorkoutExercise.workoutId,
-      dimensions: initialExercise!.type.dimensions,
+  final initialFirstSetValues = await tester.runAsync(
+    () => repositories.sets.resolveFirstSetValues(
+      initialWorkoutExercise!.workoutId,
+      initialWorkoutExercise.exerciseId,
     ),
   );
   await tester.pumpWidget(
@@ -6038,7 +6419,7 @@ Future<void> _pumpTrainingScreen(
           workoutExerciseId: workoutExerciseId,
           initialWorkoutExercise: initialWorkoutExercise,
           initialExercise: initialExercise,
-          initialPriorSet: initialPriorSet,
+          initialFirstSetValues: initialFirstSetValues,
           setsStream: liveSets
               ? null
               : setsStream ??

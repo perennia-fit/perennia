@@ -206,6 +206,99 @@
       }
     },
     {
+      "name": "write-fixed-with-load-hard-rejects",
+      "validator": "prescription",
+      "check": "write",
+      "input": {
+        "mode": "fixed",
+        "dimensions": ["load", "reps"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": 90,
+        "values": {
+          "load": {"entered": "60", "unit": "kilogram"},
+          "reps": {"entered": "10", "unit": "repetition"}
+        }
+      },
+      "expected": {"accepted": false, "warningRules": [], "errorRules": ["prescription_load_forbidden"]}
+    },
+    {
+      "name": "write-copy-previous-with-load-hard-rejects",
+      "validator": "prescription",
+      "check": "write",
+      "input": {
+        "mode": "copyPrevious",
+        "dimensions": ["load", "reps"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": null,
+        "values": {"load": {"entered": "60", "unit": "kilogram"}}
+      },
+      "expected": {"accepted": false, "warningRules": [], "errorRules": ["prescription_load_forbidden"]}
+    },
+    {
+      "name": "write-null-load-is-accepted",
+      "validator": "prescription",
+      "check": "write",
+      "input": {
+        "mode": "fixed",
+        "dimensions": ["load", "reps"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": 90,
+        "values": {
+          "load": null,
+          "reps": {"entered": "10", "unit": "repetition"}
+        }
+      },
+      "expected": {"accepted": true, "warningRules": [], "errorRules": []}
+    },
+    {
+      "name": "write-reps-only-on-load-reps-exercise-is-accepted",
+      "validator": "prescription",
+      "check": "write",
+      "input": {
+        "mode": "fixed",
+        "dimensions": ["load", "reps"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": 90,
+        "values": {"reps": {"entered": "10", "unit": "repetition"}}
+      },
+      "expected": {"accepted": true, "warningRules": [], "errorRules": []}
+    },
+    {
+      "name": "write-no-values-on-load-only-exercise-is-accepted",
+      "validator": "prescription",
+      "check": "write",
+      "input": {
+        "mode": "fixed",
+        "dimensions": ["load"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": null,
+        "values": {}
+      },
+      "expected": {"accepted": true, "warningRules": [], "errorRules": []}
+    },
+    {
+      "name": "stored-fixed-load-is-accepted",
+      "validator": "prescription",
+      "check": "stored",
+      "input": {
+        "mode": "fixed",
+        "dimensions": ["load", "reps"],
+        "loadMode": "added",
+        "repeat": 3,
+        "restAfterSeconds": 90,
+        "values": {
+          "load": {"entered": "60", "unit": "kilogram"},
+          "reps": {"entered": "10", "unit": "repetition"}
+        }
+      },
+      "expected": {"accepted": true, "warningRules": [], "errorRules": []}
+    },
+    {
       "name": "ordinary-template-group-is-valid",
       "validator": "templateGroup",
       "input": {

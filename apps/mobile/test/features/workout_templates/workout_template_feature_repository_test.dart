@@ -90,11 +90,6 @@ void main() {
         values: LoggedSet.fromValues(
           const <SetDimensionValue>[
             SetDimensionValue(
-              dimension: DimensionId.load,
-              entered: '20',
-              unit: TrainingUnit.kilogram,
-            ),
-            SetDimensionValue(
               dimension: DimensionId.reps,
               entered: '8',
               unit: TrainingUnit.repetition,
@@ -123,10 +118,12 @@ void main() {
     expect(detail?.exercises.single.loadMode, ExerciseLoadMode.assisted);
     expect(detail?.exercises.single.notes, 'Control the eccentric');
     expect(detail?.exercises.single.prescriptions.single.id, prescriptionId);
+    // The reps target is kept; a Template never stores a load.
     expect(
-      detail?.exercises.single.prescriptions.single.values.load?.entered,
-      '20',
+      detail?.exercises.single.prescriptions.single.values.reps?.entered,
+      '8',
     );
+    expect(detail?.exercises.single.prescriptions.single.values.load, isNull);
 
     await repositories.exercises.softDelete(exerciseId);
     final detailWithArchivedExercise =

@@ -328,27 +328,55 @@ export const AgentSetDimensionValueSchema = z
   })
   .openapi("AgentSetDimensionValue");
 
+const AgentSetRepsValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Reps value. Hard reject: <0, >10000, NaN/infinity, non-integer. Soft warn: >200."
+});
+
+const AgentSetDurationValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Duration value in seconds. Hard reject: <0, >86400 seconds, NaN/infinity, >5 decimals. Soft warn: >14400 seconds."
+});
+
+const AgentSetDistanceValueSchema = AgentSetDimensionValueSchema.optional().openapi({
+  description:
+    "Distance value. Hard reject: <0, >1000 km, NaN/infinity, >5 decimals. Soft warn: >250 km."
+});
+
 export const AgentSetValidationValuesSchema = z
   .object({
     load: AgentSetDimensionValueSchema.optional().openapi({
       description:
         "Load value. Hard reject: <0, >1000 kg, NaN/infinity, >2 decimals. Soft warn: added >350 kg or assisted >150 kg."
     }),
-    reps: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Reps value. Hard reject: <0, >10000, NaN/infinity, non-integer. Soft warn: >200."
-    }),
-    duration: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Duration value in seconds. Hard reject: <0, >86400 seconds, NaN/infinity, >5 decimals. Soft warn: >14400 seconds."
-    }),
-    distance: AgentSetDimensionValueSchema.optional().openapi({
-      description:
-        "Distance value. Hard reject: <0, >1000 km, NaN/infinity, >5 decimals. Soft warn: >250 km."
-    })
+    reps: AgentSetRepsValueSchema,
+    duration: AgentSetDurationValueSchema,
+    distance: AgentSetDistanceValueSchema
   })
   .default({})
   .openapi("AgentSetValidationValues");
+
+/**
+ * Prescription-only planned values for plan-tree writes: targets for reps,
+ * duration and distance, never load.
+ *
+ * `load` is declared (nullable, optional) on purpose, so a request that sends
+ * one reaches {@link validateAgentPrescriptionWrite} and gets the named
+ * `prescription_load_forbidden` rule. Left undeclared, a strict schema would
+ * fail with a generic parse error and a loose one would silently drop it.
+ */
+export const AgentPrescriptionValuesSchema = z
+  .object({
+    load: AgentSetDimensionValueSchema.nullable().optional().openapi({
+      description:
+        "Not accepted: Workout Templates hold no load. Omit it or send null; a non-null load is rejected with prescription_load_forbidden. Load comes from the exercise's Last Session when the Template is materialized."
+    }),
+    reps: AgentSetRepsValueSchema,
+    duration: AgentSetDurationValueSchema,
+    distance: AgentSetDistanceValueSchema
+  })
+  .default({})
+  .openapi("AgentPrescriptionValues");
 
 export const AgentSetValidationRequestSchema = z
   .object({
@@ -2741,6 +2769,62 @@ export function validateAgentPrescription(
   }
 
   return { errors, warnings };
+}
+
+/**
+ * Input to {@link validateAgentPrescriptionWrite}: a Prescription request item.
+ * `values.load` may be absent, `null` or a value; only a non-null value is
+ * rejected, so an agent's read-modify-write of a row it just read succeeds.
+ */
+export type AgentPrescriptionWriteValidationInput = Omit<
+  AgentPrescriptionValidationInput,
+  "values"
+> & {
+  values: Omit<AgentPrescriptionValidationInput["values"], "load"> & {
+    load?: AgentPrescriptionValidationInput["values"]["load"] | null;
+  };
+};
+
+/**
+ * Validates one Prescription in a create or update request.
+ *
+ * Runs {@link validateAgentPrescription}, then hard-rejects a request whose
+ * `values.load` is present and not null, whatever the mode (fixed or
+ * copyPrevious), with `prescription_load_forbidden`: Workout Templates hold no
+ * load, because the Last Session supplies it (Exercise Memory). Twin of Dart's
+ * `validatePrescriptionWrite` in `plan_validation.dart`.
+ *
+ * This rule runs on requests only, before they merge with stored rows, and
+ * never on stored rows: not on materialize, capture, archive import, sync, or
+ * a batch write's re-check of sibling rows. Undo, archive restores and pending
+ * sync queue entries can bring an old load back onto a stored row; every
+ * reader ignores it, and one old row must not block every later write to its
+ * Template. Stored-row paths keep calling {@link validateAgentPrescription}.
+ */
+export function validateAgentPrescriptionWrite(
+  input: AgentPrescriptionWriteValidationInput
+): AgentPrescriptionValidationResult {
+  const { load, ...otherValues } = input.values;
+  const base = validateAgentPrescription({
+    ...input,
+    values: load == null ? otherValues : { ...otherValues, load }
+  });
+  if (load == null) {
+    return base;
+  }
+  return {
+    errors: [
+      ...base.errors,
+      issue({
+        field: "values.load",
+        dimension: null,
+        rule: "prescription_load_forbidden",
+        message: "Workout Templates hold no load.",
+        limit: "null"
+      })
+    ],
+    warnings: base.warnings
+  };
 }
 
 function prescriptionRepeatMinIssue(): AgentSetValidationIssue {

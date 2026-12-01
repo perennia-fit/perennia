@@ -4,6 +4,8 @@ import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:perennia/data/local/app_database.dart';
 import 'package:perennia/data/repositories/training_repositories.dart';
+import 'package:perennia/domain/training/template_materialize.dart'
+    show withoutLoad;
 import 'package:perennia/domain/training/training_dimensions.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -88,8 +90,8 @@ void main() {
       final pressPrescription = captured.exercises.first.prescriptions.single;
       expect(pressPrescription.mode, PrescriptionMode.fixed);
       expect(pressPrescription.repeat, 2);
-      expect(pressPrescription.values.load?.entered, '32.5');
-      expect(pressPrescription.values.load?.unit, TrainingUnit.kilogram);
+      // Capture writes no load: the Last Session supplies it at materialize.
+      expect(pressPrescription.values.load, isNull);
       expect(pressPrescription.restAfter, const Duration(seconds: 90));
       expect(captured.exercises[1].prescriptions.single.repeat, 1);
       expect(captured.exercises.last.prescriptions, isEmpty);
@@ -130,7 +132,7 @@ void main() {
     });
 
     test(
-        'persists lossless expansion for every dimension, exact text, units, and rest',
+        'persists load-free expansion for every other dimension, exact text, units, and rest',
         () async {
       final source = await _createAllDimensionSource(repositories);
       final sourceSets = await repositories.sets.listActiveForWorkout(
@@ -139,7 +141,7 @@ void main() {
       final sourceProjection = sourceSets
           .map(
             (set) => WorkoutCaptureSetProjection(
-              values: set.values,
+              values: withoutLoad(set.values),
               plannedRestAfter: set.plannedRestAfter,
             ),
           )
@@ -170,14 +172,101 @@ void main() {
           )
           .toList(growable: false);
       expect(persistedExpansion, sourceProjection);
-      expect(persistedExpansion[0].values.load?.entered, '100');
-      expect(persistedExpansion[2].values.load?.entered, '220.46');
-      expect(persistedExpansion[2].values.load?.unit, TrainingUnit.pound);
+      expect(
+        persistedExpansion
+            .every((projection) => projection.values.load == null),
+        isTrue,
+      );
       expect(persistedExpansion[2].values.distance?.entered, '0.62');
       expect(persistedExpansion[2].values.distance?.unit, TrainingUnit.mile);
-      expect(persistedExpansion[3].values.load?.entered, '100.0');
+      expect(persistedExpansion[3].values.duration?.entered, '120');
       expect(
           persistedExpansion[2].plannedRestAfter, const Duration(seconds: 90));
+    });
+
+    test(
+        'a load pyramid at fixed reps captures as one block with null load columns',
+        () async {
+      final source = await _createLoadedSource(
+        repositories,
+        name: 'Pyramid bench',
+        type: const <DimensionId>[DimensionId.load, DimensionId.reps],
+        sets: <LoggedSet>[
+          _loadReps('80', '8'),
+          _loadReps('80', '8'),
+          _loadReps('70', '8'),
+        ],
+      );
+
+      final result = await repositories.workoutCapture.save(
+        WorkoutCaptureSaveRequest(
+          workoutId: source.workoutId,
+          name: 'Pyramid',
+        ),
+        batchId: 'capture-pyramid',
+      );
+      final prescription = (await repositories.workoutTemplates.getById(
+        result.workoutTemplateId,
+      ))!
+          .exercises
+          .single
+          .prescriptions
+          .single;
+      expect(prescription.mode, PrescriptionMode.fixed);
+      expect(prescription.repeat, 3);
+      expect(prescription.values.reps?.entered, '8');
+      expect(prescription.values.load, isNull);
+
+      final row = await (database.select(database.prescriptions)
+            ..where((row) => row.id.equals(prescription.id)))
+          .getSingle();
+      expect(row.loadValue, isNull);
+      expect(row.loadUnit, isNull);
+      expect(row.loadEntered, isNull);
+    });
+
+    test('a load-only exercise captures as N sets with no values', () async {
+      final source = await _createLoadedSource(
+        repositories,
+        name: 'Farmer hold',
+        type: const <DimensionId>[DimensionId.load],
+        sets: <LoggedSet>[
+          _loadOnly('40'),
+          _loadOnly('45'),
+          _loadOnly('50'),
+        ],
+      );
+
+      final preview = await repositories.workoutCapture.preview(
+        source.workoutId,
+      );
+      expect(preview.validation.accepted, isTrue);
+      expect(preview.validation.warnings, isEmpty);
+
+      final result = await repositories.workoutCapture.save(
+        WorkoutCaptureSaveRequest(
+          workoutId: source.workoutId,
+          name: 'Holds',
+        ),
+        batchId: 'capture-load-only',
+      );
+      final prescription = (await repositories.workoutTemplates.getById(
+        result.workoutTemplateId,
+      ))!
+          .exercises
+          .single
+          .prescriptions
+          .single;
+      expect(prescription.mode, PrescriptionMode.fixed);
+      expect(prescription.repeat, 3);
+      expect(prescription.values.values, isEmpty);
+
+      final row = await (database.select(database.prescriptions)
+            ..where((row) => row.id.equals(prescription.id)))
+          .getSingle();
+      expect(row.loadValue, isNull);
+      expect(row.loadUnit, isNull);
+      expect(row.loadEntered, isNull);
     });
 
     test('group validation keeps shared order with deterministic field paths',
@@ -1047,6 +1136,63 @@ Future<_MinimalSource> _createAllDimensionSource(
     );
   }
   return _MinimalSource(workoutId: workoutId);
+}
+
+Future<_MinimalSource> _createLoadedSource(
+  TrainingRepositories repositories, {
+  required String name,
+  required List<DimensionId> type,
+  required List<LoggedSet> sets,
+}) async {
+  final exerciseId = await repositories.exercises.create(
+    ExerciseDraft(name: name, type: ExerciseType(type)),
+  );
+  final workoutId = await repositories.workoutSessions.create(
+    WorkoutSessionDraft(
+      startedAt: DateTime.utc(2026, 7, 11, 8),
+      timezone: 'UTC',
+    ),
+  );
+  await repositories.workoutExercises.create(
+    WorkoutExerciseDraft(workoutId: workoutId, exerciseId: exerciseId),
+  );
+  for (var position = 0; position < sets.length; position += 1) {
+    await repositories.sets.create(
+      LoggedSetDraft(
+        workoutId: workoutId,
+        exerciseId: exerciseId,
+        position: position,
+        values: sets[position],
+        plannedRestAfter: const Duration(seconds: 90),
+      ),
+    );
+  }
+  return _MinimalSource(workoutId: workoutId);
+}
+
+LoggedSet _loadReps(String load, String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.load,
+      entered: load,
+      unit: TrainingUnit.kilogram,
+    ),
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
+}
+
+LoggedSet _loadOnly(String load) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.load,
+      entered: load,
+      unit: TrainingUnit.kilogram,
+    ),
+  ]);
 }
 
 Future<_RepeatedWarningSource> _createRepeatedWarningSource(

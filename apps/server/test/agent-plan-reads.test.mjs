@@ -118,6 +118,11 @@ test(
       assert.equal(detail.componentsTruncated, true);
       assert.equal(detail.exercises.length, 1);
       assert.equal(detail.exercises[0].prescriptions.length, 1);
+      // Workout Templates hold no load: a Prescription carries targets only,
+      // even when its stored payload still has load keys (seeded below).
+      const prescription = detail.exercises[0].prescriptions[0];
+      assert.equal("load" in prescription, false);
+      assert.deepEqual(prescription.reps, { value: 5, unit: "reps", entered: "5" });
 
       const routineResponse = await agentGet(
         app,

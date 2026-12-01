@@ -226,6 +226,56 @@ final class _WorkoutCaptureSnapshotLoader {
     );
   }
 
+  /// The Workout's structure for divergence and the Update merge
+  /// (docs/designs/exercise-memory.md, section 7), built from rows rather
+  /// than [captureWorkout]: capture drops a Not done Planned Set, but every
+  /// Set that is not deleted, performed or planned, is a Counted Set.
+  Future<WorkoutStructure> loadStructure(String workoutId) async {
+    await _requireActiveWorkout(workoutId);
+    final workoutExercises = await _activeWorkoutExercises(workoutId);
+    final exercisesById = await _exercisesById(workoutExercises);
+    final setsByExerciseId = await _activeSetsByExercise(
+      workoutId,
+      activeExerciseIds: exercisesById.keys.toSet(),
+    );
+    final groups = await _activeGroups(workoutId);
+    final membersByGroupId = await _activeMembersByGroup(groups);
+    final exerciseIdByWorkoutExerciseId = <String, String>{
+      for (final workoutExercise in workoutExercises)
+        workoutExercise.id: workoutExercise.exerciseId,
+    };
+    return WorkoutStructure(
+      exercises: workoutExercises.map((workoutExercise) {
+        final exercise = exercisesById[workoutExercise.exerciseId]!;
+        return WorkoutStructureExercise(
+          exerciseId: exercise.id,
+          exerciseName: exercise.name,
+          sets: (setsByExerciseId[exercise.id] ?? const <LoggedSetRow>[]).map(
+            (set) => WorkoutStructureSet(
+              values: _loggedSetValuesFromRow(set),
+              plannedRestAfter: set.plannedRestAfter == null
+                  ? null
+                  : Duration(seconds: set.plannedRestAfter!),
+            ),
+          ),
+        );
+      }),
+      groups: groups.map((group) {
+        return WorkoutStructureGroup(
+          name: group.name,
+          colorHex: group.colorHex,
+          memberExerciseIds: [
+            for (final member in membersByGroupId[group.id] ??
+                const <ExerciseGroupMemberRow>[])
+              if (exerciseIdByWorkoutExerciseId[member.workoutExerciseId]
+                  case final exerciseId?)
+                exerciseId,
+          ],
+        );
+      }),
+    );
+  }
+
   Future<WorkoutSessionRow> _requireActiveWorkout(String workoutId) async {
     final workout = await (_database.select(_database.workoutSessions)
           ..where((row) => row.id.equals(workoutId)))
@@ -488,4 +538,3 @@ WorkoutCaptureValidationResult _mergeCaptureValidationResults(
   }
   return WorkoutCaptureValidationResult(errors: errors, warnings: warnings);
 }
-

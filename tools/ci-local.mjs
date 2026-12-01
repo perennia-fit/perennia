@@ -216,6 +216,7 @@ const JOBS = {
     paths: [
       'apps/server/src/analytics/**', 'apps/server/src/metric-reading-normalization.ts',
       'apps/server/src/agent-validation.ts', 'apps/server/src/agent-plan-capture.ts',
+      'apps/server/src/agent-plan-tree-batch-write.ts',
       'apps/server/test/analytics.golden.test.mjs',
       'apps/server/test/metric-reading-normalization.golden.test.mjs',
       'apps/server/test/agent-validation.golden.test.mjs',
@@ -241,6 +242,10 @@ const JOBS = {
       'apps/server/src/lab-results.ts',
       'apps/server/src/data/lab-test-catalogue.generated.ts',
       'apps/server/test/lab-results.golden.test.mjs',
+      'apps/server/src/exercise-memory.ts',
+      'apps/server/test/exercise-memory.golden.test.mjs',
+      'apps/server/src/agent-plan-materialize.ts',
+      'apps/server/test/agent-plan-materialize.golden.test.mjs',
       'apps/server/package.json', '.node-version',
       'apps/mobile/lib/domain/**', 'apps/mobile/lib/features/body_tracker/**',
       'apps/mobile/test/domain/**', 'apps/mobile/test/features/body_tracker/**',

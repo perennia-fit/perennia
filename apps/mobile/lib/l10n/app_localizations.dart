@@ -2240,6 +2240,24 @@ abstract class AppLocalizations {
   /// **'Set {number} logged · {count, plural, =1{1 later set updated} other{{count} later sets updated}}'**
   String trainingSetLoggedCarried(int number, int count);
 
+  /// Notice when Log set or Update is tapped with an empty load field on an exercise that records load. Nothing is written.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a load'**
+  String get trainingEnterLoad;
+
+  /// Shown in place of a Set's load when the Set has none yet (nothing remembered), followed by the weight unit, as in '– kg × 8'.
+  ///
+  /// In en, this message translates to:
+  /// **'–'**
+  String get trainingNoLoadPlaceholder;
+
+  /// Screen reader label for the no-load placeholder dash.
+  ///
+  /// In en, this message translates to:
+  /// **'no load yet'**
+  String get trainingNoLoadYet;
+
   /// No description provided for @trainingSetNotLogged.
   ///
   /// In en, this message translates to:
@@ -2691,11 +2709,23 @@ abstract class AppLocalizations {
   /// **'Copy previous'**
   String get workoutTemplatePrescriptionCopyPrevious;
 
-  /// No description provided for @workoutTemplatePrescriptionCopyPreviousHelp.
+  /// Helper text in the Prescription editor when Copy previous is selected: every value of these sets comes from the Last Session, so no target fields are shown.
   ///
   /// In en, this message translates to:
-  /// **'Use the values from the previous session when this workout is started.'**
-  String get workoutTemplatePrescriptionCopyPreviousHelp;
+  /// **'Every value from last time'**
+  String get prescriptionCopyPreviousHelper;
+
+  /// A Prescription summary with no targets, as in '3 sets'.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 set} other{{count} sets}}'**
+  String prescriptionSummarySets(int count);
+
+  /// A reps target in a Prescription summary, as in '3 × 8 reps'. reps is the target as entered.
+  ///
+  /// In en, this message translates to:
+  /// **'{reps} reps'**
+  String prescriptionSummaryReps(String reps);
 
   /// No description provided for @workoutTemplatePrescriptionRepeat.
   ///

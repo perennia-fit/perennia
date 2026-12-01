@@ -15,6 +15,7 @@ import {
   validateAgentMealTime,
   validateAgentNutritionGoalTargets,
   validateAgentPrescription,
+  validateAgentPrescriptionWrite,
   validateAgentProtocolPeriod,
   validateAgentProtocolSkip,
   validateAgentRoutineCadence,
@@ -63,7 +64,8 @@ const DOMAINS_OWNED_ELSEWHERE = new Set([
   "reading-normalization", // metric-reading-normalization.golden.test.mjs
   "workout-capture", // agent-plan-capture.golden.test.mjs
   "plan-divergence", // agent-plan-capture.golden.test.mjs
-  "template-materialize", // agent-plan-materialize.test.mjs (needs Postgres)
+  "template-materialize", // agent-plan-materialize.golden.test.mjs
+  "exercise-memory", // exercise-memory.golden.test.mjs
   "routine-up-next", // agent-plan-reads.test.mjs (needs Postgres)
   "effect-window", // effect-window.golden.test.mjs
   "protocol-plan", // protocol-plan.golden.test.mjs
@@ -272,6 +274,40 @@ test("plan validation rejects non-finite rest", () => {
   );
 });
 
+test("Prescription write rule rejects a non-null load in either mode", () => {
+  for (const mode of ["fixed", "copyPrevious"]) {
+    const result = validateAgentPrescriptionWrite({
+      mode,
+      dimensions: ["load", "reps"],
+      loadMode: "added",
+      repeat: 3,
+      restAfterSeconds: 90,
+      values: {
+        load: { entered: "60", unit: "kilogram" },
+        reps: { entered: "10", unit: "repetition" }
+      }
+    });
+    assert.deepEqual(result.errors, [
+      {
+        field: "values.load",
+        dimension: null,
+        rule: "prescription_load_forbidden",
+        message: "Workout Templates hold no load.",
+        limit: "null"
+      }
+    ], mode);
+  }
+  const nullLoad = validateAgentPrescriptionWrite({
+    mode: "fixed",
+    dimensions: ["load", "reps"],
+    loadMode: "added",
+    repeat: 3,
+    restAfterSeconds: 90,
+    values: { load: null, reps: { entered: "10", unit: "repetition" } }
+  });
+  assert.deepEqual(nullLoad.errors, []);
+});
+
 test("Template Group validation rejects fractional and non-finite rounds", () => {
   for (const [rounds, expectedRule] of [
     [1.5, "template_group_rounds_integer"],
@@ -316,8 +352,12 @@ test("Routine Cadence validation rejects non-finite window and slots", () => {
 });
 
 function validatePlanVectorCase(vectorCase) {
+  // A `"check": "write"` case judges a request; any other case (no `check`,
+  // or `"stored"`) judges a stored row.
   if (vectorCase.validator === "prescription") {
-    return validateAgentPrescription(vectorCase.input);
+    return vectorCase.check === "write"
+      ? validateAgentPrescriptionWrite(vectorCase.input)
+      : validateAgentPrescription(vectorCase.input);
   }
   if (vectorCase.validator === "templateGroup") {
     return validateAgentTemplateGroup(vectorCase.input);

@@ -271,7 +271,7 @@ void main() {
     expect(find.byType(TemplatePickerPreviewSheet), findsOneWidget);
     expect(find.text('Bench Press'), findsOneWidget);
     expect(
-      find.text('3 × (60 kg · 10 reps, Rest after 90 sec)'),
+      find.text('3 × 10 reps, Rest after 90 sec'),
       findsOneWidget,
     );
     expect(find.text('Superset A'), findsOneWidget);

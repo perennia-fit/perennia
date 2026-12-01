@@ -10,6 +10,7 @@ import '../../../data/repositories/training_repositories.dart';
 import '../../../domain/settings/account_settings.dart';
 import '../../../domain/settings/settings_validation.dart';
 import '../../../domain/training/training_day.dart';
+import '../../../domain/training/training_dimensions.dart' show TrainingUnit;
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   // the account-level half of AppSettings is a synced
@@ -668,6 +669,14 @@ enum UnitSystem {
     return switch (this) {
       UnitSystem.metric => 'Metric',
       UnitSystem.imperial => 'Imperial',
+    };
+  }
+
+  /// The weight unit this unit system logs and shows loads in.
+  TrainingUnit get loadUnit {
+    return switch (this) {
+      UnitSystem.metric => TrainingUnit.kilogram,
+      UnitSystem.imperial => TrainingUnit.pound,
     };
   }
 }

@@ -1,7 +1,7 @@
 # Exercise Memory
 
 *   **Author:** Leonardo Pinheiro
-*   **Status:** In Review
+*   **Status:** Current
 *   **Date:** 2026-12-01
 
 Read with: [CONTEXT.md](../../CONTEXT.md) (terms), [ARCHITECTURE.md](../../ARCHITECTURE.md)
@@ -354,6 +354,8 @@ Log set reads only the stored Planned Sets.
 A pure function with the same contract in Dart and TypeScript. All filtering
 and ordering happens inside it. The query that fetches its input (section 3)
 may filter only by exercise id, not deleted and completed, and never orders.
+The app may read those candidates in steps (section 3) when every step's
+answer is provably the one over all of them; the SQL still decides nothing.
 
 **Types.** These are shown as Dart; TS uses the same names in camelCase.
 
@@ -472,7 +474,9 @@ filled by one rule:
 1.  The values last logged in this visit. A **visit** runs from opening the
     exercise's Training Screen to leaving it.
 2.  When the exercise has no Sets in this Workout: ordinal 1 from
-    `resolveFirstSetValues`, in its stored units.
+    `resolveFirstSetValues`, in its stored units. A `"0"` reps, duration or
+    distance placeholder (nothing remembered) shows as an empty field, as
+    it did before, so a sparse Set never logs a zero nobody typed.
 3.  Otherwise: the exercise's last Set in this Workout.
 
 `resolveFirstSetValues` runs once, when the exercise opens. One rule, one
@@ -487,6 +491,23 @@ source per case: Add set and the form never disagree.
 *   **Both sides.** Materialize fetches every exercise of the Template in one
     query. All filtering and ordering beyond the query's filters happens in
     `rememberSets`.
+*   **App, read in steps.** One query over every candidate reads too slowly
+    for `exerciseOpenMemoryBudget` on the 50k-set fixture, so
+    `rememberSetsFor` reads them in two steps:
+    1.  One query lists each exercise's candidate Workouts (the same joins and
+        filters), with no Sets.
+    2.  It reads the Sets Workout by Workout, in batches that start at 4 and
+        double, and runs `rememberSets` after each batch on every candidate
+        Workout and the Sets read so far. It stops when the answer is not
+        `none`, or every Workout is read.
+
+    The read order makes each early answer the one over all candidates:
+    *   When `current` has a Template id, its linked Workouts come first.
+    *   Then the rest, each group latest first by `rememberSets`' own rule
+        (`compareMemoryCandidateWorkoutsLatestFirst`).
+
+    A Workout not yet read is older than every Workout read in its group.
+    Neither tier can then pick differently. The server reads in one query.
 
 ### 4. Carry-forward with an absent load
 
@@ -603,7 +624,9 @@ twin in `agent-plan-capture.ts`.
     `changedExercises` now means "number of sets changed".
 
 **Update merge.** `mergeStructureIntoTemplate(TemplateMergeSnapshot,
-WorkoutStructure) -> TemplateMergePlan` is pure and golden-vectored.
+WorkoutStructure) -> TemplateStructureComparison` is pure and
+golden-vectored. It returns the divergence and the `TemplateMergePlan`
+together, so the Finish summary's row and the Update write always agree.
 
 *   **`TemplateMergeSnapshot`** extends today's `TemplateContentSnapshot` with:
     *   the entry id and position of each exercise entry;
@@ -631,6 +654,32 @@ WorkoutStructure) -> TemplateMergePlan` is pure and golden-vectored.
     *   `dissolveGroup(groupId)`: a group left with fewer than 2 members.
 *   **What it never touches:** the targets, modes, rests and notes of existing
     entries, and the order of existing entries.
+*   **Op order.** The plan lists its operations in this order:
+    `dissolveGroup` (Template group order), `removeEntry` (Template order),
+    `growRepeat` or `shrinkFromEnd` (Template order), `appendEntry` (Workout
+    order), `writeGroup` (Workout group order), `keepGroup` (Template group
+    order).
+*   **Pairing.** Entries pair with Workout Exercises by exercise id; when an
+    exercise appears more than once, the k-th Workout Exercise pairs with
+    the k-th entry in Template order.
+*   **Group matching.** A Workout group whose membership key equals a
+    Template group's is `keepGroup`. Any other Workout group is `writeGroup`
+    with the id of the first Template group, by position, that is not yet
+    matched and shares at least one member exercise; otherwise its id is
+    null. A Template group matched by neither is dissolved. Keeps are
+    matched before rewrites.
+*   **Groups count surviving members.** A Workout group counts only members
+    that stay in the Template (not removed for zero Counted Sets), and a
+    Workout group with fewer than 2 of them is no group, for both the
+    comparison and the merge.
+*   **Growing an entry with no Prescription.** `growRepeat` carries a null
+    Prescription id: add one fixed Prescription with no targets and repeat
+    n.
+*   **Planned at zero.** An entry whose planned count is 0 is not removed
+    for having 0 Counted Sets; it is unchanged.
+*   **Appended blocks.** `appendEntry` strips load from each Set first, then
+    collapses adjacent Sets with equal values and equal planned rest, so a
+    load pyramid at fixed reps becomes one block.
 *   **How it is applied.** `TemplateDivergenceRepository` applies the plan
     through the existing per-row methods, each called with one shared
     `batchId`, so Undo reverses the whole merge:
@@ -638,8 +687,28 @@ WorkoutStructure) -> TemplateMergePlan` is pure and golden-vectored.
     *   `addPrescription`, `updatePrescription`, `removePrescription`;
     *   `createTemplateGroup`, `updateTemplateGroup`, `dissolveTemplateGroup`.
 
-    It does not use `_replaceContent`, which drops notes and ids. Every
-    Prescription it writes has a null load.
+    It does not use `_replaceContent`, which drops notes and ids, and
+    `_replaceContent` is deleted with its last caller. Every Prescription it
+    writes has a null load.
+    *   **Write order.** Dissolve groups; archive the members that leave a
+        rewritten group, so `removeExercise` and `updateTemplateGroup` do
+        not refuse them; remove entries; grow or shrink; append (an
+        appended exercise may be archived since the Workout, as capture
+        allowed); write groups; keep groups (no write).
+    *   **Historical-fact validation.** Every Prescription the merge writes
+        is validated as capture validates it: a fixed Prescription against
+        its own dimensions, not the exercise's current Exercise Type, so a
+        Workout logged before its Exercise Type changed still merges, on
+        the app as on the agent surface.
+    *   **A revived entry starts empty.** `addExercise` revives an archived
+        Template Exercise for the same exercise, and `removeExercise`
+        leaves its Prescriptions active; the merge archives a revived
+        entry's Prescriptions in the same batch before adding the appended
+        blocks, so the entry plans exactly the Workout's sets.
+    *   **Undo.** One batch can write a row more than once: dissolving two
+        groups renumbers the group after both. `undoBatch` checks such a
+        row for staleness only against its last entry in the batch, then
+        reverses every entry in reverse order as before.
 
 Update stays an explicit action: the Finish summary's Update row, the Workout
 menu's **Update saved workout**, or `updateAgentWorkoutTemplateFromWorkout`
@@ -947,6 +1016,8 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
         `PlannedSetValues`.
     *   The functions `rememberSets` and `plannedValuesFor` (sections 1 and
         2). The ordinal pairing is a private helper.
+    *   `compareMemoryCandidateWorkoutsLatestFirst`, the order `rememberSets`
+        picks the latest by, for the app's stepped read (section 3).
     *   `const exerciseMemoryGoldenSchemaVersion = 1`.
     *   A library docstring stating the Last Session rule, and why the
         filtering lives here and not in SQL.
@@ -966,8 +1037,9 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Proposed Changes**:
     *   **Add** `LoggedSetRepository.rememberSetsFor({required MemoryWorkoutRef
         current, required Iterable<String> exerciseIds}) ->
-        Future<Map<String, RememberedSets>>`: the query of section 3, then
-        `rememberSets` for each exercise.
+        Future<Map<String, RememberedSets>>`: the query of section 3, read
+        in steps as section 3 describes, then `rememberSets` for each
+        exercise.
     *   **Add** `rememberSetsForWorkout(String workoutId, Iterable<String>
         exerciseIds)`, which reads the Workout and its active Template Link
         to build `current`.
@@ -1056,16 +1128,21 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Type / Scope**: Widgets and formatters.
 *   **Proposed Changes**: On an exercise whose type has a load dimension, an
     absent load renders as `–` (U+2013) followed by the user's weight-unit
-    label, as in "– kg × 8". These files:
+    label, as in "– kg × 8", each surface keeping its own load × reps
+    separator. The unit is the unit setting's weight unit where the
+    surface reads settings (the Training Screen, Exercise Overview), and the
+    exercise's default load unit in the two plain-text formatters built in
+    repositories (Today cards, Copy summary). These files:
 
     | File | Surface |
     |---|---|
-    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows, the Navigation Panel |
+    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows (the Navigation Panel shows set counts, not values) |
     | `apps/mobile/lib/features/home/repositories/home_repository.dart` (`_formatSet`) | Today and Workout cards. It must stop dropping the values when load is null |
     | `apps/mobile/lib/features/analytics/widgets/exercise_overview_screen.dart` | History tab |
     | `apps/mobile/lib/domain/training/workout_share_summary.dart` | Copy summary |
 
-    The `–` carries the semantics label `trainingNoLoadYet`.
+    The `–` carries the semantics label `trainingNoLoadYet`: a row's spoken
+    label reads "no load yet kg x 8".
 
 #### Item 10. `apps/mobile/lib/l10n/app_en.arb` (Modify; regenerate with `flutter gen-l10n`)
 
@@ -1087,12 +1164,16 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
     | Case | Text |
     |---|---|
     | Reps target | "3 × 8 reps" |
-    | Duration target | "3 × 60 s" |
+    | Duration target | "3 × 60 sec" |
     | Distance target | "3 × 1 km" |
-    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 s" |
+    | Several targets | Joined with " · ", as in "3 × 8 reps · 60 sec" |
     | No targets | "3 sets" |
+    | Copy-previous | "3 sets · Copy previous values" |
 
-    The rest suffix is unchanged. Add the ARB keys `prescriptionSummarySets`
+    Units use the existing short unit labels (`trainingUnitLabel`, "sec" for
+    seconds), as the rest suffix does. The rest suffix is unchanged:
+    ", Rest after 90 sec", as in "3 × 8 reps, Rest after 90 sec". The
+    parentheses around the values are dropped. Add the ARB keys `prescriptionSummarySets`
     and `prescriptionSummaryReps`. The summary appears in the Template picker
     preview (`template_picker_sheet.dart`) and the editor.
 
@@ -1394,13 +1475,16 @@ Verifies: V1, V2, V4.
         null.
     *   Remove `load` from `AgentPlanPrescription` in the read.
 
-#### Item 29. `apps/server/src/agent-plan-capture.ts`, `apps/mobile/lib/domain/training/workout_capture.dart` and `apps/mobile/lib/data/repositories/workout_capture_repository.dart` (Modify)
+#### Item 29. `apps/server/src/agent-plan-capture.ts` and `apps/mobile/lib/domain/training/workout_capture.dart` (Modify)
 
 *   **Type / Scope**: Capture, in both languages.
 *   **Proposed Changes**:
     *   Strip load from each Set before `_collapseSets`, and its TS twin, merge
         adjacent Sets.
     *   Set `workoutCaptureGoldenSchemaVersion = 2`.
+    *   `apps/mobile/lib/data/repositories/workout_capture_repository.dart`
+        needs no change: it builds its content with `captureWorkout`, so it
+        inherits the strip.
 
 #### Item 30. `packages/golden-vectors/vectors/m33-workout-capture.json` and `.schema.json` (Modify)
 
@@ -1437,6 +1521,13 @@ Verifies: V1, V2, V4.
         Planned Sets after materialize, with `batchWriteAgentWorkout`
         (`agent_batch_write_workout`). If performed, they become the next
         session's memory.
+    *   `manage-plan-tree` rejects a non-null Prescription load with
+        `prescription_load_forbidden`; `load: null` is accepted.
+    *   The `materialize-workout-template`, `capture-workout-template` and
+        `update-workout-template-from-workout` paragraphs match their operation
+        descriptions: materialize fills load from the Last Session, capture
+        strips load (a pyramid at fixed reps becomes one block), and update
+        merges structure instead of replacing the Template's child content.
 
 #### Item 34. Tests for PR 3
 

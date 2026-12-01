@@ -34,9 +34,32 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
   the food's log screen.
 - **Metric sync carries an optional `lab_test_key`.** A Lab Metric keeps its Lab
   Test across devices, restore and the server.
+- **Planned sets remember your loads.** Planned sets take each set's load from the
+  last time you did that saved workout, or from the exercise's last session when
+  there is none.
+- **A saved workout's sets no longer have a load field.** It plans exercises, sets
+  and target reps.
+- **Agents' materialized workouts remember loads too.**
+  `materializeAgentWorkoutTemplate` (`agent_materialize_workout_template`) now
+  takes each Planned Set's load from the exercise's Last Session, set by set, as
+  the app does; the load is empty when the exercise was never performed.
+- **Update on the Finish summary appears only when you add or remove exercises,
+  change the number of sets, or change Exercise Groups, and it no longer copies
+  your loads or reps into the saved workout.**
+- **Agents' template updates merge structure.**
+  `updateAgentWorkoutTemplateFromWorkout` merges structure into the saved
+  workout instead of replacing it; `changedExercises` lists exercises whose
+  number of sets changed.
+- **Agents can no longer put a load in a Workout Template.**
+  `batchWriteAgentPlanTree` rejects a non-null Prescription `load` with
+  `prescription_load_forbidden`; `load: null` is still accepted. Workout
+  Templates hold no load, and `captureAgentWorkoutTemplate` no longer stores one.
+- **`AgentPlanPrescription.load` is removed.** Workout Template reads no longer
+  return a load on Prescriptions.
 
 ### Fixed
 
+- **A load logged in lb no longer shows as kg in the Track form.**
 - **The Finish summary's offer to update the saved workout is now a button.**
   The changes are listed under "Changes from saved workout", with an **Update
   saved workout** button under them. It used to be a plain row that read like a
