@@ -133,6 +133,13 @@ Template entry names it, it is **kept**: it becomes a User Library exercise with
 same id. Otherwise it is **hidden**: a Platform row with `deletedAt` set, shown nowhere.
 Hidden is not Archived, which is a state the user chooses and can reverse.
 
+## Substitute
+An exercise suggested in place of another because it has a similar movement pattern
+and primary muscle and is measured the same way. The same for every user; a User
+Library exercise that shadows a Platform Library exercise stands in for it. Distinct
+from Replace, the action that swaps an exercise in a Workout for any exercise,
+Substitute or not.
+
 ## Active / Archived
 Lifecycle states of exercises and categories. Archived items are hidden from pickers
 and lists but their recorded history remains. "Active" means simply "not archived" —

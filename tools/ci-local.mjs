@@ -147,6 +147,11 @@ const JS_PATHS = [
   'apps/mobile/lib/domain/nutrition/food_aisle.dart',
   'tools/generate-wger-platform-exercises.mjs',
   'tools/platform-exercise-cleanup.mjs',
+  // The Exercise Substitutes tests read the pipeline, its data and the
+  // Platform Library seed.
+  'tools/exercise-substitutes/**', 'tools/data/exercise-substitutes/**',
+  'apps/mobile/assets/seeds/platform_exercise_substitutes.json',
+  'apps/mobile/assets/seeds/platform_exercises.json',
   'packages/lab-catalogue/**', 'tools/generate-lab-test-catalogue.mjs',
   'packages/contract/**', 'packages/golden-vectors/**',
   'sidecars/**', '.node-version', 'package.json', 'pnpm-workspace.yaml',
@@ -267,6 +272,8 @@ const JOBS = {
       'apps/mobile/assets/seeds/usda_foods.json',
       'apps/mobile/lib/api/**', 'apps/mobile/pubspec.yaml',
       'packages/contract/**', 'tools/generate-server-platform-exercise-seed.mjs',
+      'tools/exercise-substitutes/**', 'tools/data/exercise-substitutes/**',
+      'apps/mobile/assets/seeds/platform_exercise_substitutes.json',
       'tools/platform-exercise-focus.mjs',
       'tools/data/platform-exercise-focus-overrides.json',
       'tools/generate-server-usda-food-seed.mjs',
@@ -278,6 +285,7 @@ const JOBS = {
     pnpm: true,
     run: () =>
       run('node tools/generate-server-platform-exercise-seed.mjs --check') &&
+      run('node tools/exercise-substitutes/build.mjs --check') &&
       run('node tools/platform-exercise-focus.mjs --check') &&
       run('node tools/generate-server-usda-food-seed.mjs --check') &&
       run('node tools/generate-lab-test-catalogue.mjs --check') &&

@@ -226,6 +226,8 @@ from that seed. Never edit either by hand. The design is in
 5.  Read the diff. Everything outside what the manifest changed should be
     unchanged except by key order, because Workout.cool can move between runs.
 
+6.  Rebuild the exercise Substitutes, as the next section describes.
+
 Two rules keep existing logs and devices correct, and the generator enforces
 both against the previous seed:
 
@@ -234,6 +236,56 @@ both against the previous seed:
 *   **Never reuse a retired id.** The retired list is append-only, and an id
     cannot be both retired and live. A device that kept the retired exercise
     still holds that id as the user's own.
+
+## Rebuilding exercise Substitutes
+
+A Substitute is an exercise suggested in place of another. The lists are
+`apps/mobile/assets/seeds/platform_exercise_substitutes.json`, built from the
+Platform Library seed, attribute labels made by Clef and a person's ratings, and
+carried into the server's generated seed module. Rebuild them after any Platform
+Library change: CI runs `node tools/exercise-substitutes/build.mjs --check`, which
+fails while the shipped file differs from a fresh build. The design is in
+[exercise-substitutes.md](designs/exercise-substitutes.md).
+
+1.  Check out wger at the seed's `metadata.source_commit`, as in
+    [Updating the Platform Library](#updating-the-platform-library). The
+    labeller refuses a checkout at any other commit.
+
+2.  Label with Clef, served by [Ollama](https://ollama.com) (`ollama pull clef`),
+    from the repository root:
+
+    ```bash
+    WGER_REPO=<path> node tools/exercise-substitutes/label.mjs --ollama http://localhost:11434
+    ```
+
+    It asks only about exercises whose label is missing or stale, so a few
+    changed exercises take seconds. The whole library takes about 90 minutes of
+    GPU time. The run checkpoints every 500 exercises and can be stopped and
+    started again. It writes
+    `tools/data/exercise-substitutes/attribute-labels.ndjson`.
+
+3.  Build the lists and the report:
+
+    ```bash
+    node tools/exercise-substitutes/build.mjs
+    node tools/generate-server-platform-exercise-seed.mjs
+    ```
+
+4.  Read `build/exercise-substitutes/report.txt`: the stale and unlabelled
+    exercises, the Focuses with few Substitutes, precision and coverage over the
+    test exercises, and the merge candidates. Its last block lists the unrated
+    pairs as CSV rows with an empty rating. Paste them into
+    `tools/data/exercise-substitutes/ratings.csv` for a person to rate (`direct`,
+    `good`, `same` or `no`), then run step 3 again. A row left unrated is
+    ignored. Paste the report's figures in the pull request description.
+
+A library merge needs no edit to `ratings.csv`: ratings are resolved through the
+seed's `exercise_redirects`, so a rating on a merged id applies to its target.
+A new Clef build changes the labels header's model digest. Then re-run the
+[acceptance check](designs/exercise-substitutes.md#the-acceptance-check) on a
+person's ratings, and update `ACCEPTED_MODEL_DIGEST` in
+`tools/exercise-substitutes/lib.mjs` to the new digest; `build.mjs --check` fails
+until it matches.
 
 ## Running the server
 
