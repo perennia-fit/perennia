@@ -879,6 +879,25 @@ class WorkoutTemplateRepository {
     String actor = 'app',
     String? batchId,
   }) {
+    return _addPrescription(
+      templateExerciseId,
+      draft,
+      actor: actor,
+      batchId: batchId,
+      exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+    );
+  }
+
+  /// [addPrescription] with an [exercisePolicy]. Only the Update merge passes
+  /// [_WorkoutTemplateContentExercisePolicy.historicalFact]; see
+  /// [_validatePrescriptionForPolicy].
+  Future<String> _addPrescription(
+    String templateExerciseId,
+    PrescriptionDraft draft, {
+    required String actor,
+    required String? batchId,
+    required _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  }) {
     draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
@@ -889,7 +908,8 @@ class WorkoutTemplateRepository {
           await _requireActiveTemplateExerciseRow(templateExerciseId);
       await _requireActiveTemplateRow(templateExercise.workoutTemplateId);
       final exercise = await _requireExerciseRow(templateExercise.exerciseId);
-      _validatePrescriptionDraft(exercise, draft).throwIfRejected();
+      _validatePrescriptionForPolicy(exercise, draft, exercisePolicy)
+          .throwIfRejected();
       final rows = await _activePrescriptionRows(templateExerciseId).get();
       final id = _repositories._ids.create(context.timestamp);
       await _database.into(_database.prescriptions).insert(
@@ -921,6 +941,23 @@ class WorkoutTemplateRepository {
     String actor = 'app',
     String? batchId,
   }) {
+    return _updatePrescription(
+      prescriptionId,
+      draft,
+      actor: actor,
+      batchId: batchId,
+      exercisePolicy: _WorkoutTemplateContentExercisePolicy.activeEditor,
+    );
+  }
+
+  /// [updatePrescription] with an [exercisePolicy]; see [_addPrescription].
+  Future<void> _updatePrescription(
+    String prescriptionId,
+    PrescriptionDraft draft, {
+    required String actor,
+    required String? batchId,
+    required _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  }) {
     draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
@@ -933,7 +970,8 @@ class WorkoutTemplateRepository {
       );
       await _requireActiveTemplateRow(templateExercise.workoutTemplateId);
       final exercise = await _requireExerciseRow(templateExercise.exerciseId);
-      _validatePrescriptionDraft(exercise, draft).throwIfRejected();
+      _validatePrescriptionForPolicy(exercise, draft, exercisePolicy)
+          .throwIfRejected();
       await (_database.update(_database.prescriptions)
             ..where((row) => row.id.equals(prescriptionId)))
           .write(
@@ -1217,21 +1255,11 @@ class WorkoutTemplateRepository {
           ? await _requireExerciseRow(exercise.exerciseId)
           : await _requireActiveExerciseRow(exercise.exerciseId);
       for (final prescription in exercise.prescriptions) {
-        if (isHistoricalFact && prescription.mode == PrescriptionMode.fixed) {
-          plan_validation
-              .validatePrescription(
-                mode: prescription.mode.name,
-                dimensions: prescription.values.dimensionIds,
-                loadMode: _exerciseFromRow(exerciseRow).loadMode,
-                repeat: prescription.repeat,
-                restAfterSeconds: prescription.restAfter?.inSeconds,
-                values: prescription.values.values.values,
-              )
-              .throwIfRejected();
-        } else {
-          _validatePrescriptionDraft(exerciseRow, prescription)
-              .throwIfRejected();
-        }
+        _validatePrescriptionForPolicy(
+          exerciseRow,
+          prescription,
+          exercisePolicy,
+        ).throwIfRejected();
       }
     }
 
@@ -1812,6 +1840,32 @@ class WorkoutTemplateRepository {
       rounds: draft.rounds,
       memberIds: draft.orderedTemplateExerciseIds,
     );
+  }
+
+  /// Under [_WorkoutTemplateContentExercisePolicy.historicalFact] a fixed
+  /// Prescription is validated against its own dimensions, not the
+  /// exercise's current Exercise Type: the Workout it comes from is a
+  /// historical fact, and changing an Exercise Type never touches history
+  /// (AGENTS.md invariants). The TypeScript twin's `validatePlanContent`
+  /// does the same, so the app and the agent Update accept the same merge.
+  SetValidationResult _validatePrescriptionForPolicy(
+    ExerciseRow exerciseRow,
+    PrescriptionDraft draft,
+    _WorkoutTemplateContentExercisePolicy exercisePolicy,
+  ) {
+    if (exercisePolicy ==
+            _WorkoutTemplateContentExercisePolicy.historicalFact &&
+        draft.mode == PrescriptionMode.fixed) {
+      return plan_validation.validatePrescription(
+        mode: draft.mode.name,
+        dimensions: draft.values.dimensionIds,
+        loadMode: _exerciseFromRow(exerciseRow).loadMode,
+        repeat: draft.repeat,
+        restAfterSeconds: draft.restAfter?.inSeconds,
+        values: draft.values.values.values,
+      );
+    }
+    return _validatePrescriptionDraft(exerciseRow, draft);
   }
 
   SetValidationResult _validatePrescriptionDraft(

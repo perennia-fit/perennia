@@ -695,6 +695,16 @@ together, so the Finish summary's row and the Update write always agree.
         not refuse them; remove entries; grow or shrink; append (an
         appended exercise may be archived since the Workout, as capture
         allowed); write groups; keep groups (no write).
+    *   **Historical-fact validation.** Every Prescription the merge writes
+        is validated as capture validates it: a fixed Prescription against
+        its own dimensions, not the exercise's current Exercise Type, so a
+        Workout logged before its Exercise Type changed still merges, on
+        the app as on the agent surface.
+    *   **A revived entry starts empty.** `addExercise` revives an archived
+        Template Exercise for the same exercise, and `removeExercise`
+        leaves its Prescriptions active; the merge archives a revived
+        entry's Prescriptions in the same batch before adding the appended
+        blocks, so the entry plans exactly the Workout's sets.
     *   **Undo.** One batch can write a row more than once: dissolving two
         groups renumbers the group after both. `undoBatch` checks such a
         row for staleness only against its last entry in the batch, then

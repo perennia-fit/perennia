@@ -200,7 +200,7 @@ final class TemplateDivergenceRepository {
                   .prescriptions
                   .firstWhere((candidate) => candidate.id == prescriptionId);
           if (prescription == null) {
-            await templates.addPrescription(
+            await templates._addPrescription(
               entryId,
               PrescriptionDraft(
                 mode: PrescriptionMode.fixed,
@@ -209,9 +209,10 @@ final class TemplateDivergenceRepository {
               ),
               actor: actor,
               batchId: batchId,
+              exercisePolicy: _historicalFact,
             );
           } else {
-            await templates.updatePrescription(
+            await templates._updatePrescription(
               prescription.id,
               _prescriptionDraftFromRecord(
                 prescription,
@@ -219,6 +220,7 @@ final class TemplateDivergenceRepository {
               ),
               actor: actor,
               batchId: batchId,
+              exercisePolicy: _historicalFact,
             );
           }
         case ShrinkFromEnd(:final entryId, :final n):
@@ -240,7 +242,7 @@ final class TemplateDivergenceRepository {
                 batchId: batchId,
               );
             } else {
-              await templates.updatePrescription(
+              await templates._updatePrescription(
                 prescription.id,
                 _prescriptionDraftFromRecord(
                   prescription,
@@ -248,6 +250,7 @@ final class TemplateDivergenceRepository {
                 ),
                 actor: actor,
                 batchId: batchId,
+                exercisePolicy: _historicalFact,
               );
             }
           }
@@ -262,11 +265,25 @@ final class TemplateDivergenceRepository {
         TemplateExerciseDraft(exerciseId: op.exerciseId),
         actor: actor,
         batchId: batchId,
-        exercisePolicy: _WorkoutTemplateContentExercisePolicy.historicalFact,
+        exercisePolicy: _historicalFact,
       );
       templateExerciseIdByExerciseId.putIfAbsent(op.exerciseId, () => entryId);
+      // `_addExerciseDraft` revives an archived Template Exercise for this
+      // exercise rather than inserting a new one, and archiving an entry
+      // (`removeExercise`) leaves its Prescriptions active. An appended entry
+      // is exactly the Workout's blocks, so a revived entry's old
+      // Prescriptions are archived first, in the same batch; otherwise the
+      // Template would plan more sets than the Workout had and diverge again.
+      final stale = await templates._activePrescriptionRows(entryId).get();
+      for (final prescription in stale) {
+        await templates.removePrescription(
+          prescription.id,
+          actor: actor,
+          batchId: batchId,
+        );
+      }
       for (final block in op.blocks) {
-        await templates.addPrescription(
+        await templates._addPrescription(
           entryId,
           PrescriptionDraft(
             mode: PrescriptionMode.fixed,
@@ -276,6 +293,7 @@ final class TemplateDivergenceRepository {
           ),
           actor: actor,
           batchId: batchId,
+          exercisePolicy: _historicalFact,
         );
       }
     }
@@ -336,6 +354,11 @@ final class _ResolvedTemplateLink {
   final TemplateLinkRecord link;
   final WorkoutTemplateRecord template;
 }
+
+/// Every merge write validates as a historical fact: a Workout logged before
+/// its exercise's Exercise Type changed still merges, as it does on the
+/// agent surface.
+const _historicalFact = _WorkoutTemplateContentExercisePolicy.historicalFact;
 
 int _byPositionThenId(PrescriptionRecord a, PrescriptionRecord b) {
   final byPosition = a.position.compareTo(b.position);

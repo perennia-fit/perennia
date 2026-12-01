@@ -565,9 +565,18 @@ String suggestCapturedWorkoutTemplateName(WorkoutCaptureSnapshot snapshot) {
 List<CapturedPrescriptionContent> _collapseSets(
   List<WorkoutCaptureSetSnapshot> sets,
 ) {
+  return collapseSetProjections(sets.map((set) => set.projection));
+}
+
+/// Capture's collapse rule, shared with the Update merge's appended entries
+/// (template_divergence.dart) so the two can never disagree: adjacent
+/// projections collapse into one fixed Prescription only when their values
+/// (exact entered strings and units) and planned rest are equal.
+List<CapturedPrescriptionContent> collapseSetProjections(
+  Iterable<WorkoutCaptureSetProjection> projections,
+) {
   final prescriptions = <CapturedPrescriptionContent>[];
-  for (final set in sets) {
-    final projection = set.projection;
+  for (final projection in projections) {
     if (prescriptions.isNotEmpty &&
         prescriptions.last.projection == projection) {
       final previous = prescriptions.removeLast();

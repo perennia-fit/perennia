@@ -648,6 +648,136 @@ void main() {
     });
 
     test(
+        'appending an exercise whose entry was removed earlier archives the '
+        'revived entry\'s old Prescriptions, so it plans only the Workout\'s '
+        'sets', () async {
+      final benchId = await createExercise(
+        name: 'Bench Press',
+        dimensions: const <DimensionId>[DimensionId.reps],
+      );
+      final curlId = await createExercise(
+        name: 'Curl',
+        dimensions: const <DimensionId>[DimensionId.reps],
+      );
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Upper'),
+      );
+      final benchEntryId =
+          await repositories.workoutTemplates.addExercise(templateId, benchId);
+      await addFixed(benchEntryId, reps('5'), repeat: 3);
+      final curlEntryId =
+          await repositories.workoutTemplates.addExercise(templateId, curlId);
+      await addFixed(curlEntryId, reps('10'), repeat: 3);
+
+      // Week 1: Curls skipped; Update removes the Curl entry.
+      final week1 = (await repositories.templateMaterialize.materialize(
+        TemplateMaterializeRequest(workoutTemplateId: templateId),
+        now: DateTime(2026, 7, 5, 8),
+      ))
+          .workoutId;
+      final curlExercise =
+          (await repositories.workoutExercises.listActiveForWorkout(week1))
+              .firstWhere((exercise) => exercise.exerciseId == curlId);
+      for (final set in await setsOf(week1, curlId)) {
+        await repositories.sets.softDelete(set.id);
+      }
+      await repositories.workoutExercises.softDelete(curlExercise.id);
+      final week1Summary =
+          await repositories.templateDivergence.summaryForWorkout(week1);
+      expect(
+        week1Summary!.divergence.removedExercises.single.exerciseName,
+        'Curl',
+      );
+      await repositories.templateDivergence.updateTemplateFromWorkout(week1);
+      expect(
+        (await template(templateId))
+            .exercises
+            .map((exercise) => exercise.exerciseId),
+        <String>[benchId],
+      );
+
+      // Week 2: three sets of Curls, then Update again.
+      final week2 = (await repositories.templateMaterialize.materialize(
+        TemplateMaterializeRequest(workoutTemplateId: templateId),
+        now: DateTime(2026, 7, 12, 8),
+      ))
+          .workoutId;
+      await repositories.workoutExercises.create(
+        WorkoutExerciseDraft(workoutId: week2, exerciseId: curlId),
+      );
+      for (var i = 0; i < 3; i += 1) {
+        await logSet(week2, curlId, reps('10'));
+      }
+      await repositories.templateDivergence.updateTemplateFromWorkout(week2);
+
+      final curl = (await template(templateId))
+          .exercises
+          .firstWhere((exercise) => exercise.exerciseId == curlId);
+      expect(curl.prescriptions, hasLength(1));
+      expect(curl.prescriptions.single.repeat, 3);
+      final again =
+          await repositories.templateDivergence.summaryForWorkout(week2);
+      expect(again!.hasDivergence, isFalse);
+    });
+
+    test(
+        'Update merges a Workout logged before its exercise\'s Exercise Type '
+        'changed: Prescriptions validate against their own dimensions',
+        () async {
+      final plankId = await createExercise(
+        name: 'Plank',
+        dimensions: const <DimensionId>[DimensionId.reps],
+      );
+      final hangId = await createExercise(
+        name: 'Dead Hang',
+        dimensions: const <DimensionId>[DimensionId.reps],
+      );
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Core'),
+      );
+      final plankEntryId =
+          await repositories.workoutTemplates.addExercise(templateId, plankId);
+      await addFixed(plankEntryId, reps('30'), repeat: 2);
+      final workoutId = (await repositories.templateMaterialize.materialize(
+        TemplateMaterializeRequest(workoutTemplateId: templateId),
+        now: DateTime(2026, 7, 12, 8),
+      ))
+          .workoutId;
+      await logSet(workoutId, plankId, reps('30'));
+      await repositories.workoutExercises.create(
+        WorkoutExerciseDraft(workoutId: workoutId, exerciseId: hangId),
+      );
+      await logSet(workoutId, hangId, reps('20'));
+      for (final (id, name) in <(String, String)>[
+        (plankId, 'Plank'),
+        (hangId, 'Dead Hang'),
+      ]) {
+        await repositories.exercises.update(
+          id,
+          ExerciseDraft(
+            name: name,
+            type: ExerciseType(const <DimensionId>[DimensionId.duration]),
+            defaultLoadUnit: TrainingUnit.kilogram,
+          ),
+        );
+      }
+
+      final result = await repositories.templateDivergence
+          .updateTemplateFromWorkout(workoutId);
+
+      expect(result, isNotNull);
+      final after = await template(templateId);
+      final plank = after.exercises
+          .firstWhere((exercise) => exercise.exerciseId == plankId);
+      expect(plank.prescriptions.single.repeat, 3);
+      expect(plank.prescriptions.single.values, reps('30'));
+      final hang = after.exercises
+          .firstWhere((exercise) => exercise.exerciseId == hangId);
+      expect(hang.prescriptions.single.values, reps('20'));
+      expect(hang.prescriptions.single.repeat, 1);
+    });
+
+    test(
         'the overflow verb can Update a linked Workout at any later time, '
         'even with zero divergence, and writes nothing', () async {
       final built = await createMixedTemplate();

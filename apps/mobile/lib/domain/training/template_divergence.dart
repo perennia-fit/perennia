@@ -583,7 +583,8 @@ List<String> _survivingMembers(
 }
 
 /// Capture's blocks for an appended exercise: load stripped from each Set
-/// first, then adjacent Sets with equal values and planned rest collapse.
+/// first, then adjacent Sets collapse by capture's own rule
+/// ([collapseSetProjections]).
 /// An exercise with no Sets gets one block with no targets, repeat 1.
 List<TemplateMergeBlock> _appendBlocks(List<WorkoutStructureSet> sets) {
   if (sets.isEmpty) {
@@ -595,31 +596,21 @@ List<TemplateMergeBlock> _appendBlocks(List<WorkoutStructureSet> sets) {
       ),
     ];
   }
-  final blocks = <TemplateMergeBlock>[];
-  for (final set in sets) {
-    final targets = withoutLoad(set.values);
-    if (blocks.isNotEmpty &&
-        blocks.last.targets == targets &&
-        blocks.last.restAfter == set.plannedRestAfter) {
-      final previous = blocks.removeLast();
-      blocks.add(
-        TemplateMergeBlock(
-          targets: previous.targets,
-          repeat: previous.repeat + 1,
-          restAfter: previous.restAfter,
+  return [
+    for (final prescription in collapseSetProjections(
+      sets.map(
+        (set) => WorkoutCaptureSetProjection(
+          values: withoutLoad(set.values),
+          plannedRestAfter: set.plannedRestAfter,
         ),
-      );
-      continue;
-    }
-    blocks.add(
-      TemplateMergeBlock(
-        targets: targets,
-        repeat: 1,
-        restAfter: set.plannedRestAfter,
       ),
-    );
-  }
-  return blocks;
+    ))
+      TemplateMergeBlock(
+        targets: prescription.values,
+        repeat: prescription.repeat,
+        restAfter: prescription.restAfter,
+      ),
+  ];
 }
 
 /// Groups compare by their sorted member exercise ids; rounds, names and
