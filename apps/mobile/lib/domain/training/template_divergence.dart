@@ -38,73 +38,6 @@ const int templateDivergenceGoldenSchemaVersion = 2;
 /// comparison pure and storage-independent.
 enum TemplateDivergencePrescriptionMode { fixed, copyPrevious }
 
-/// One planned Prescription, in comparable form — the Template side of a
-/// divergence comparison.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateDivergencePrescriptionSnapshot {
-  const TemplateDivergencePrescriptionSnapshot({
-    required this.mode,
-    required this.values,
-    required this.repeat,
-    required this.restAfter,
-  });
-
-  final TemplateDivergencePrescriptionMode mode;
-
-  /// Meaningful only for [TemplateDivergencePrescriptionMode.fixed]; a
-  /// `copyPrevious` Prescription never stores performed values.
-  final LoggedSet values;
-  final int repeat;
-  final Duration? restAfter;
-}
-
-/// One planned Exercise entry and its ordered Prescriptions, as currently
-/// stored on the linked Template.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateDivergenceExerciseSnapshot {
-  TemplateDivergenceExerciseSnapshot({
-    required this.exerciseId,
-    required this.exerciseName,
-    required Iterable<TemplateDivergencePrescriptionSnapshot> prescriptions,
-  }) : prescriptions =
-            List<TemplateDivergencePrescriptionSnapshot>.unmodifiable(
-          prescriptions,
-        );
-
-  final String exerciseId;
-  final String exerciseName;
-  final List<TemplateDivergencePrescriptionSnapshot> prescriptions;
-}
-
-/// One planned Template Group — membership only. `rounds` cannot round-trip
-/// through capture (a logged Workout never stores authored rounds; see
-/// [CapturedTemplateGroupContent]), so it never participates in comparison.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateDivergenceGroupSnapshot {
-  TemplateDivergenceGroupSnapshot({
-    required Iterable<String> memberExerciseIds,
-  }) : memberExerciseIds = List<String>.unmodifiable(memberExerciseIds);
-
-  final List<String> memberExerciseIds;
-}
-
-/// The currently-stored content of the linked Workout Template, in
-/// comparable form. Built by the repository from stored Template records;
-/// kept separate from those storage types so this comparison stays pure.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateContentSnapshot {
-  TemplateContentSnapshot({
-    required Iterable<TemplateDivergenceExerciseSnapshot> exercises,
-    required Iterable<TemplateDivergenceGroupSnapshot> groups,
-  })  : exercises = List<TemplateDivergenceExerciseSnapshot>.unmodifiable(
-          exercises,
-        ),
-        groups = List<TemplateDivergenceGroupSnapshot>.unmodifiable(groups);
-
-  final List<TemplateDivergenceExerciseSnapshot> exercises;
-  final List<TemplateDivergenceGroupSnapshot> groups;
-}
-
 /// One Exercise named in a divergence diff summary.
 final class TemplateDivergenceExerciseRef {
   const TemplateDivergenceExerciseRef({
@@ -127,15 +60,13 @@ final class TemplateDivergenceExerciseRef {
   int get hashCode => Object.hash(exerciseId, exerciseName);
 }
 
-/// `capture(workout) != the linked Template's content` (ROUTINES.md §2,
-/// §3.4).
+/// The structural difference between a Workout and its linked Template
+/// (Exercise Memory, section 7).
 ///
-/// `changedExercises` covers Exercises present in both whose Sets differ —
-/// counted by name, not itemized by Set, because v1 offers no diff
-/// cherry-picking (the Template editor covers surgery). A `copyPrevious`
-/// Prescription matches any performed values for the Set positions it
-/// covers; only its Set count and planned rest participate. Group `rounds`
-/// never participates (capture cannot recover it); only membership does.
+/// `changedExercises` covers Exercises present in both whose number of
+/// Counted Sets differs from the entry's planned count — counted by name,
+/// not itemized by Set. Values, load, reps, rest, exercise order and group
+/// `rounds` never participate; only group membership does.
 final class TemplateDivergenceResult {
   const TemplateDivergenceResult({
     required this.addedExercises,
@@ -154,85 +85,6 @@ final class TemplateDivergenceResult {
       removedExercises.isNotEmpty ||
       changedExercises.isNotEmpty ||
       groupsChanged;
-}
-
-/// One reconciled Prescription for the Update verb: capture's performed
-/// values, re-tagged `copyPrevious` when every Set position it covers was
-/// planned that way and remains unresolved (ROUTINES.md §2 — Update
-/// "preserving copy-previous modes").
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateUpdatePrescriptionContent {
-  const TemplateUpdatePrescriptionContent({
-    required this.mode,
-    required this.values,
-    required this.repeat,
-    required this.restAfter,
-  });
-
-  final TemplateDivergencePrescriptionMode mode;
-  final LoggedSet values;
-  final int repeat;
-  final Duration? restAfter;
-}
-
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateUpdateExerciseContent {
-  TemplateUpdateExerciseContent({
-    required this.exerciseId,
-    required Iterable<TemplateUpdatePrescriptionContent> prescriptions,
-  }) : prescriptions = List<TemplateUpdatePrescriptionContent>.unmodifiable(
-          prescriptions,
-        );
-
-  final String exerciseId;
-  final List<TemplateUpdatePrescriptionContent> prescriptions;
-}
-
-/// Group content mirrors [CapturedTemplateGroupContent] exactly: rounds
-/// always collapse to 1 (v1 Update is capture-replace, so a superset's
-/// authored rounds cannot survive any more than a fresh capture's can).
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateUpdateGroupContent {
-  TemplateUpdateGroupContent({
-    required this.name,
-    required this.colorHex,
-    required Iterable<int> memberExerciseIndexes,
-  }) : memberExerciseIndexes = List<int>.unmodifiable(memberExerciseIndexes);
-
-  static const int rounds = 1;
-
-  final String name;
-  final String colorHex;
-  final List<int> memberExerciseIndexes;
-}
-
-/// The complete Update-verb content tree: capture-replace of the linked
-/// Template's content, with `copyPrevious` modes preserved wherever valid.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateUpdateContent {
-  TemplateUpdateContent({
-    required Iterable<TemplateUpdateExerciseContent> exercises,
-    required Iterable<TemplateUpdateGroupContent> groups,
-  })  : exercises = List<TemplateUpdateExerciseContent>.unmodifiable(
-          exercises,
-        ),
-        groups = List<TemplateUpdateGroupContent>.unmodifiable(groups);
-
-  final List<TemplateUpdateExerciseContent> exercises;
-  final List<TemplateUpdateGroupContent> groups;
-}
-
-/// Both halves of the plan-learns-from-fact loop, computed in one pass so
-/// the Finish prompt's diff and the Update verb's write always agree.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-final class TemplateDivergenceComparison {
-  const TemplateDivergenceComparison({
-    required this.divergence,
-    required this.updatedContent,
-  });
-
-  final TemplateDivergenceResult divergence;
-  final TemplateUpdateContent updatedContent;
 }
 
 /// One Counted Set of a Workout Exercise, in plan order: its values and its
@@ -768,138 +620,6 @@ List<TemplateMergeBlock> _appendBlocks(List<WorkoutStructureSet> sets) {
     );
   }
   return blocks;
-}
-
-/// Compares a Template's currently-stored content against one performed
-/// Workout, reusing [captureWorkout] as the single fact-projection function.
-@Deprecated('Exercise Memory PR 2: removed with the repository rewire')
-TemplateDivergenceComparison compareTemplateToWorkout({
-  required TemplateContentSnapshot template,
-  required WorkoutCaptureSnapshot workout,
-}) {
-  final captured = captureWorkout(workout);
-  final capturedExerciseIdByIndex = <String>[
-    for (final exercise in captured.exercises) exercise.exerciseId,
-  ];
-  final capturedNameByExerciseId = <String, String>{
-    for (final exercise in workout.exercises)
-      exercise.exerciseId: exercise.exerciseName,
-  };
-  final templateByExerciseId = <String, TemplateDivergenceExerciseSnapshot>{
-    for (final exercise in template.exercises) exercise.exerciseId: exercise,
-  };
-  final capturedExerciseIds = capturedExerciseIdByIndex.toSet();
-
-  final addedExercises = <TemplateDivergenceExerciseRef>[];
-  final changedExercises = <TemplateDivergenceExerciseRef>[];
-  final updatedExercises = <TemplateUpdateExerciseContent>[];
-
-  for (final exercise in captured.exercises) {
-    final name =
-        capturedNameByExerciseId[exercise.exerciseId] ?? exercise.exerciseId;
-    final templateExercise = templateByExerciseId[exercise.exerciseId];
-    if (templateExercise == null) {
-      addedExercises.add(
-        TemplateDivergenceExerciseRef(
-          exerciseId: exercise.exerciseId,
-          exerciseName: name,
-        ),
-      );
-      updatedExercises.add(_updateExerciseFromCaptureOnly(exercise));
-      continue;
-    }
-
-    // Interim structural count until the repository moves to
-    // [mergeStructureIntoTemplate]; values and rest are no longer compared.
-    final plannedCount = templateExercise.prescriptions.fold<int>(
-      0,
-      (sum, prescription) => sum + prescription.repeat,
-    );
-    if (exercise.expandPrescriptions().length != plannedCount) {
-      changedExercises.add(
-        TemplateDivergenceExerciseRef(
-          exerciseId: exercise.exerciseId,
-          exerciseName: name,
-        ),
-      );
-    }
-    updatedExercises.add(_updateExerciseFromCaptureOnly(exercise));
-  }
-
-  final removedExercises = <TemplateDivergenceExerciseRef>[
-    for (final exercise in template.exercises)
-      if (!capturedExerciseIds.contains(exercise.exerciseId))
-        TemplateDivergenceExerciseRef(
-          exerciseId: exercise.exerciseId,
-          exerciseName: exercise.exerciseName,
-        ),
-  ];
-
-  final groupsChanged = _groupsDiffer(
-    template.groups,
-    captured.groups,
-    capturedExerciseIdByIndex,
-  );
-
-  return TemplateDivergenceComparison(
-    divergence: TemplateDivergenceResult(
-      addedExercises: List<TemplateDivergenceExerciseRef>.unmodifiable(
-        addedExercises,
-      ),
-      removedExercises: removedExercises,
-      changedExercises: List<TemplateDivergenceExerciseRef>.unmodifiable(
-        changedExercises,
-      ),
-      groupsChanged: groupsChanged,
-    ),
-    updatedContent: TemplateUpdateContent(
-      exercises: updatedExercises,
-      groups: captured.groups.map(
-        (group) => TemplateUpdateGroupContent(
-          name: group.name,
-          colorHex: group.colorHex,
-          memberExerciseIndexes: group.memberExerciseIndexes,
-        ),
-      ),
-    ),
-  );
-}
-
-TemplateUpdateExerciseContent _updateExerciseFromCaptureOnly(
-  CapturedTemplateExerciseContent exercise,
-) {
-  return TemplateUpdateExerciseContent(
-    exerciseId: exercise.exerciseId,
-    prescriptions: exercise.prescriptions.map(
-      (prescription) => TemplateUpdatePrescriptionContent(
-        mode: TemplateDivergencePrescriptionMode.fixed,
-        values: withoutLoad(prescription.values),
-        repeat: prescription.repeat,
-        restAfter: prescription.restAfter,
-      ),
-    ),
-  );
-}
-
-bool _groupsDiffer(
-  List<TemplateDivergenceGroupSnapshot> templateGroups,
-  List<CapturedTemplateGroupContent> capturedGroups,
-  List<String> capturedExerciseIdByIndex,
-) {
-  final templateKeys = _groupKeySet(
-    templateGroups.map((group) => group.memberExerciseIds),
-  );
-  final capturedKeys = _groupKeySet(
-    capturedGroups.map(
-      (group) => group.memberExerciseIndexes.map(
-        (index) => capturedExerciseIdByIndex[index],
-      ),
-    ),
-  );
-  if (templateKeys.length != capturedKeys.length) {
-    return true;
-  }
-  return !templateKeys.containsAll(capturedKeys);
 }
 
 /// Groups compare by their sorted member exercise ids; rounds, names and

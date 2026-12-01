@@ -687,8 +687,18 @@ together, so the Finish summary's row and the Update write always agree.
     *   `addPrescription`, `updatePrescription`, `removePrescription`;
     *   `createTemplateGroup`, `updateTemplateGroup`, `dissolveTemplateGroup`.
 
-    It does not use `_replaceContent`, which drops notes and ids. Every
-    Prescription it writes has a null load.
+    It does not use `_replaceContent`, which drops notes and ids, and
+    `_replaceContent` is deleted with its last caller. Every Prescription it
+    writes has a null load.
+    *   **Write order.** Dissolve groups; archive the members that leave a
+        rewritten group, so `removeExercise` and `updateTemplateGroup` do
+        not refuse them; remove entries; grow or shrink; append (an
+        appended exercise may be archived since the Workout, as capture
+        allowed); write groups; keep groups (no write).
+    *   **Undo.** One batch can write a row more than once: dissolving two
+        groups renumbers the group after both. `undoBatch` checks such a
+        row for staleness only against its last entry in the batch, then
+        reverses every entry in reverse order as before.
 
 Update stays an explicit action: the Finish summary's Update row, the Workout
 menu's **Update saved workout**, or `updateAgentWorkoutTemplateFromWorkout`

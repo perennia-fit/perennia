@@ -102,12 +102,8 @@ export '../../domain/training/routine_up_next.dart'
         deriveRoutineUpNext;
 export '../../domain/training/template_divergence.dart'
     show
-        TemplateContentSnapshot,
         TemplateDivergenceExerciseRef,
-        TemplateDivergenceExerciseSnapshot,
-        TemplateDivergenceGroupSnapshot,
         TemplateDivergencePrescriptionMode,
-        TemplateDivergencePrescriptionSnapshot,
         TemplateDivergenceResult;
 export '../../domain/training/training_records.dart';
 export '../../domain/training/workout_capture.dart';
@@ -15170,8 +15166,21 @@ class ActivityLogRepository {
         throw StateError('Activity batch not found: $batchId.');
       }
 
+      // A row the batch wrote more than once (the Update merge dissolving
+      // two groups renumbers the one after both) is checked only against
+      // its last entry: the earlier after-images were superseded inside the
+      // batch itself, and reversing every entry in reverse order still ends
+      // on the first entry's before-image.
+      final lastEntryIdByEntity = <(String, String), String>{
+        for (final entry in entries)
+          (entry.entityTable, entry.entityId): entry.id,
+      };
       final conflicts = <ActivityLogUndoConflict>[];
       for (final entry in entries) {
+        if (lastEntryIdByEntity[(entry.entityTable, entry.entityId)] !=
+            entry.id) {
+          continue;
+        }
         final expected = entry.afterImage;
         final current = await _currentImageFor(
           entityTable: entry.entityTable,
