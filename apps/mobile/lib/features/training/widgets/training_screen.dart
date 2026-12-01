@@ -10,8 +10,8 @@ import 'package:flutter/services.dart';
 
 import '../../../data/repositories/training_repositories.dart';
 import '../../../domain/analytics/exercise_analytics.dart';
+import '../../../domain/training/exercise_memory.dart';
 import '../../../domain/training/plan_logging.dart';
-import '../../../domain/training/template_materialize.dart';
 import '../../../domain/training/training_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme.dart';
@@ -35,7 +35,7 @@ class TrainingScreen extends ConsumerStatefulWidget {
     required this.workoutExerciseId,
     this.initialWorkoutExercise,
     this.initialExercise,
-    this.initialPriorSet,
+    this.initialFirstSetValues,
     this.setsStream,
     this.recordSetIdsStream,
     this.enableRestTimerTicker = true,
@@ -44,7 +44,10 @@ class TrainingScreen extends ConsumerStatefulWidget {
   final String workoutExerciseId;
   final WorkoutExerciseRecord? initialWorkoutExercise;
   final ExerciseRecord? initialExercise;
-  final LoggedSetRecord? initialPriorSet;
+
+  /// The exercise's first-Set values (`resolveFirstSetValues`), used with
+  /// [initialWorkoutExercise] and [initialExercise] instead of reading them.
+  final PlannedSetValues? initialFirstSetValues;
 
   /// Replaces the whole Workout's Sets stream (tests). The screen filters it
   /// to the open exercise for the rows and reads it whole for the superset
@@ -60,6 +63,9 @@ class TrainingScreen extends ConsumerStatefulWidget {
   static const updateSetButtonKey = Key('training.updateSet');
   static const deleteSelectedSetButtonKey = Key('training.deleteSelectedSet');
   static const notDoneButtonKey = Key('training.notDone');
+
+  /// The "Enter a load" Notice's text, on the rest strip's message row.
+  static const enterLoadNoticeKey = Key('training.enterLoad');
   static const addSetButtonKey = Key('training.addSet');
   static const addRoundButtonKey = Key('training.addRound');
   static const nextExerciseButtonKey = Key('training.nextExercise');
@@ -186,6 +192,9 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   // The form's controls.
   final _controllers = <DimensionId, TextEditingController>{};
   final _commentController = TextEditingController();
+
+  /// The load field's focus, which the empty-load guard moves there.
+  final _loadFocusNode = FocusNode();
   final _rpeController = TextEditingController();
   SetSide _selectedSide = SetSide.left;
   Duration _rest = defaultRestAfter;
@@ -314,6 +323,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
     _commentController.dispose();
     _rpeController.dispose();
+    _loadFocusNode.dispose();
     _pinnedHeight.dispose();
     super.dispose();
   }
@@ -389,12 +399,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       throw StateError('Workout not found.');
     }
 
-    final priorSet = useInitial
-        ? widget.initialPriorSet
-        : await repositories.sets.findLatestPriorForExercise(
-            exerciseId: workoutExercise.exerciseId,
-            beforeWorkoutId: workoutExercise.workoutId,
-            dimensions: exercise.type.dimensions,
+    // Read once, when the exercise opens, never on Log set: the form takes
+    // it only while the exercise has no Sets in this Workout.
+    final firstSetValues = useInitial
+        ? widget.initialFirstSetValues
+        : await repositories.sets.resolveFirstSetValues(
+            workoutExercise.workoutId,
+            workoutExercise.exerciseId,
           );
     // Read once per opening, with the prefill. Within this visit the
     // exercise's last Set carries any rest since (`restShownFor`): Log set
@@ -407,7 +418,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     return _TrainingExerciseState(
       workoutExercise: workoutExercise,
       exercise: exercise,
-      priorSet: priorSet,
+      firstSetValues: firstSetValues,
       workout: workout,
       rememberedRest: rememberedRest,
     );
@@ -650,8 +661,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   }
 
   /// The spec's "form loads": [set] is the Current Set or the selected
-  /// Performed Set; null is a new Set, which keeps the values last logged
-  /// in this visit or else takes the prefill.
+  /// Performed Set. Null is a new Set, which shows, in order of preference
+  /// (docs/designs/exercise-memory.md, Technical Plan section 3): the values
+  /// last logged in this visit; when the exercise has no Sets in this
+  /// Workout, its first-Set values from memory; else its last Set in this
+  /// Workout. Each keeps the units it was stored in.
   void _loadForm(
     _TrainingExerciseState state,
     LoggedSetRecord? set,
@@ -675,10 +689,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           _selectedSide = side;
         }
       } else {
-        values = lastLoggedValues ?? state.priorSet?.values;
-        // The prefill takes the unit setting, as before; the values last
-        // logged keep the units they were logged in.
-        unitsFromValues = lastLoggedValues != null;
+        values = lastLoggedValues ??
+            (exerciseSets.isEmpty
+                ? _withoutPlaceholders(state.firstSetValues?.values)
+                : exerciseSets.last.values);
+        // Stored units, always: a remembered 185 lb shows as 185 lb, not as
+        // 185 in the unit setting.
+        unitsFromValues = true;
         _commentController.clear();
         _rpeController.clear();
       }
@@ -701,6 +718,24 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     } finally {
       _loadingForm = false;
     }
+  }
+
+  /// [values] without a `"0"` reps, duration or distance: with nothing
+  /// remembered, `resolveFirstSetValues` fills those with a placeholder,
+  /// which the form shows as an empty field, as it did before Exercise
+  /// Memory, so a sparse Set never logs a zero nobody typed. A zero for them
+  /// is never a real target (`carryForwardFor` reads it the same way).
+  static LoggedSet? _withoutPlaceholders(LoggedSet? values) {
+    if (values == null) {
+      return null;
+    }
+    final kept = <SetDimensionValue>[
+      for (final value in values.values.values)
+        if (value.dimension == DimensionId.load ||
+            double.tryParse(value.entered) != 0)
+          value,
+    ];
+    return kept.isEmpty ? null : LoggedSet.fromValues(kept);
   }
 
   TrainingUnit _unitFor(DimensionId dimension, UnitSystem unitSystem) {
@@ -983,6 +1018,8 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 _SetRows(
                   exercise: state.exercise,
                   sets: exerciseSets,
+                  noLoadUnit:
+                      _defaultUnitFor(DimensionId.load, settings.unitSystem),
                   currentSetId: currentSet?.id,
                   selectedSetId: selectedSet?.id,
                   recordSetIds: recordSetIds,
@@ -1007,6 +1044,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 _SetEntryForm(
                   exercise: state.exercise,
                   controllerFor: _dimensionController,
+                  loadFocusNode: _loadFocusNode,
                   commentController: _commentController,
                   rpeController: _rpeController,
                   selectedSide: _selectedSide,
@@ -1272,7 +1310,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             _state = _TrainingExerciseState(
               workoutExercise: state.workoutExercise,
               exercise: state.exercise,
-              priorSet: state.priorSet,
+              firstSetValues: state.firstSetValues,
               workout: workout,
               rememberedRest: state.rememberedRest,
             );
@@ -1352,6 +1390,34 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     });
   }
 
+  /// The empty-load guard of Log set and Update
+  /// (docs/designs/exercise-memory.md, Technical Plan section 5): on an
+  /// exercise whose type has a load, a load field that is empty, whitespace
+  /// or "." writes nothing, focuses the field and shows "Enter a load".
+  /// Returns whether it stopped the write.
+  ///
+  /// A form rule, not a validation rule: the shared Set validation module
+  /// still accepts a Set without a load from agents and import. Only the
+  /// form refuses one, because a Set logged here without a load would never
+  /// be remembered.
+  bool _guardEmptyLoad(ExerciseRecord exercise) {
+    if (!exercise.type.dimensions.contains(DimensionId.load)) {
+      return false;
+    }
+    final entered = _dimensionController(DimensionId.load).text.trim();
+    if (entered.isNotEmpty && entered != '.') {
+      return false;
+    }
+    _loadFocusNode.requestFocus();
+    _showConfirmation(
+      TrainingConfirmation(
+        message: context.l10n.trainingEnterLoad,
+        textKey: TrainingScreen.enterLoadNoticeKey,
+      ),
+    );
+    return true;
+  }
+
   LoggedSet? _valuesFromForm(ExerciseRecord exercise, UnitSystem unitSystem) {
     return _valuesFromControllers(
       controllers: _controllers,
@@ -1381,6 +1447,9 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
     final settings = _readSettings();
     final exercise = state.exercise;
+    if (_guardEmptyLoad(exercise)) {
+      return;
+    }
     final values = _valuesFromForm(exercise, settings.unitSystem);
     if (values == null) {
       return;
@@ -1720,6 +1789,9 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     LoggedSetRecord set,
   ) async {
     final exercise = state.exercise;
+    if (_guardEmptyLoad(exercise)) {
+      return;
+    }
     final values = _valuesFromForm(exercise, _readSettings().unitSystem);
     if (values == null) {
       return;
@@ -1856,8 +1928,9 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
   /// Add round: one Planned Set for every member of [group], under one
   /// batch id so one Undo removes the round. A member with Sets copies its
-  /// last Set; one without takes its last performed values from before this
-  /// Workout, or zeros, with no planned rest.
+  /// last Set; one without takes Set Ordinal 1 of its Last Session
+  /// (`resolveFirstSetValues`: load absent with no memory), with no planned
+  /// rest.
   Future<void> _addRound(
     _TrainingExerciseState state,
     ExerciseGroupRecord group,
@@ -1885,28 +1958,26 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         );
         continue;
       }
-      final exercise = workoutExercise.exerciseId == state.exercise.id
-          ? state.exercise
-          : _exercisesById[workoutExercise.exerciseId] ??
-              await repositories.exercises.getById(workoutExercise.exerciseId);
-      if (exercise == null) {
+      final first = workoutExercise.exerciseId == state.exercise.id
+          ? state.firstSetValues ??
+              await repositories.sets.resolveFirstSetValues(
+                workoutId,
+                workoutExercise.exerciseId,
+              )
+          : await repositories.sets.resolveFirstSetValues(
+              workoutId,
+              workoutExercise.exerciseId,
+            );
+      if (first == null) {
         continue;
       }
-      final prior = await repositories.sets.findLatestPriorForExercise(
-        exerciseId: exercise.id,
-        beforeWorkoutId: workoutId,
-        dimensions: exercise.type.dimensions,
-      );
+      // No planned rest: a member's first Set takes none, as before.
       drafts.add(
         LoggedSetDraft(
           workoutId: workoutId,
-          exerciseId: exercise.id,
+          exerciseId: workoutExercise.exerciseId,
           position: 0,
-          values: prior?.values ??
-              zeroLoggedSetFor(
-                dimensions: exercise.type.dimensions,
-                defaultLoadUnit: exercise.defaultLoadUnit,
-              ),
+          values: first.values,
         ),
       );
     }
@@ -2849,6 +2920,7 @@ class _SetRows extends StatelessWidget {
   const _SetRows({
     required this.exercise,
     required this.sets,
+    required this.noLoadUnit,
     required this.currentSetId,
     required this.selectedSetId,
     required this.recordSetIds,
@@ -2859,6 +2931,9 @@ class _SetRows extends StatelessWidget {
 
   final ExerciseRecord exercise;
   final List<LoggedSetRecord> sets;
+
+  /// The user's weight unit, shown after the dash of a Set with no load.
+  final TrainingUnit noLoadUnit;
   final String? currentSetId;
   final String? selectedSetId;
   final Set<String> recordSetIds;
@@ -2906,6 +2981,7 @@ class _SetRows extends StatelessWidget {
           key: TrainingScreen.setTileKey(set.id),
           set: set,
           exercise: exercise,
+          noLoadUnit: noLoadUnit,
           index: index,
           rowState: rowState,
           // Only one row is highlighted: the selected Performed Set, or
@@ -2930,6 +3006,7 @@ class _LoggedSetTile extends StatelessWidget {
     super.key,
     required this.set,
     required this.exercise,
+    required this.noLoadUnit,
     required this.index,
     required this.rowState,
     required this.isHighlighted,
@@ -2940,6 +3017,7 @@ class _LoggedSetTile extends StatelessWidget {
 
   final LoggedSetRecord set;
   final ExerciseRecord exercise;
+  final TrainingUnit noLoadUnit;
   final int index;
   final _SetRowState rowState;
   final bool isHighlighted;
@@ -2954,11 +3032,19 @@ class _LoggedSetTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final number = index + 1;
-    final values = _formatSet(l10n, set, exercise);
+    final values = _formatSet(l10n, set, exercise, noLoadUnit: noLoadUnit);
+    // The dash of a Set with no load is read as "no load yet".
+    final spoken = _formatSet(
+      l10n,
+      set,
+      exercise,
+      noLoadUnit: noLoadUnit,
+      noLoadText: l10n.trainingNoLoadYet,
+    );
     final semanticsLabel = switch (rowState) {
-      _SetRowState.performed => l10n.trainingSetRowDoneLabel(number, values),
-      _SetRowState.current => l10n.trainingSetRowNextLabel(number, values),
-      _SetRowState.planned => l10n.trainingSetRowPlannedLabel(number, values),
+      _SetRowState.performed => l10n.trainingSetRowDoneLabel(number, spoken),
+      _SetRowState.current => l10n.trainingSetRowNextLabel(number, spoken),
+      _SetRowState.planned => l10n.trainingSetRowPlannedLabel(number, spoken),
     };
     final textStyle = rowState == _SetRowState.planned
         ? context.textStyles.body.copyWith(color: context.colors.textSecondary)
@@ -3171,6 +3257,7 @@ class _SetEntryForm extends StatelessWidget {
   const _SetEntryForm({
     required this.exercise,
     required this.controllerFor,
+    required this.loadFocusNode,
     required this.commentController,
     required this.rpeController,
     required this.selectedSide,
@@ -3184,6 +3271,9 @@ class _SetEntryForm extends StatelessWidget {
 
   final ExerciseRecord exercise;
   final TextEditingController Function(DimensionId dimension) controllerFor;
+
+  /// The load field's focus, for the empty-load guard.
+  final FocusNode loadFocusNode;
   final TextEditingController commentController;
   final TextEditingController rpeController;
   final SetSide selectedSide;
@@ -3254,6 +3344,7 @@ class _SetEntryForm extends StatelessWidget {
                 decrementKey: TrainingScreen.decrementButtonKey(dimension),
                 incrementKey: TrainingScreen.incrementButtonKey(dimension),
                 controller: controller,
+                focusNode: dimension == DimensionId.load ? loadFocusNode : null,
                 label: dimensionLabel,
                 unitLabel: _unitShortLabel(l10n, unitFor(dimension)),
                 decreaseLabel: decreaseLabel,
@@ -3323,6 +3414,7 @@ class _ScalarDimensionInput extends StatelessWidget {
     required this.decrementKey,
     required this.incrementKey,
     required this.controller,
+    this.focusNode,
     required this.label,
     required this.unitLabel,
     required this.decreaseLabel,
@@ -3335,6 +3427,7 @@ class _ScalarDimensionInput extends StatelessWidget {
   final Key decrementKey;
   final Key incrementKey;
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String label;
   final String unitLabel;
   final String decreaseLabel;
@@ -3356,6 +3449,7 @@ class _ScalarDimensionInput extends StatelessWidget {
           child: TextField(
             key: fieldKey,
             controller: controller,
+            focusNode: focusNode,
             onTap: () => _selectAllOnTap(controller),
             decoration: InputDecoration(
               labelText: label,
@@ -3665,14 +3759,17 @@ class _TrainingExerciseState {
   const _TrainingExerciseState({
     required this.workoutExercise,
     required this.exercise,
-    required this.priorSet,
+    required this.firstSetValues,
     required this.workout,
     required this.rememberedRest,
   });
 
   final WorkoutExerciseRecord workoutExercise;
   final ExerciseRecord exercise;
-  final LoggedSetRecord? priorSet;
+
+  /// The values the exercise's first Set takes in this Workout
+  /// (`resolveFirstSetValues`), read once when the exercise opens.
+  final PlannedSetValues? firstSetValues;
 
   /// The Workout, for `endedAt`: Log set starts no rest once it has ended.
   final WorkoutSessionRecord workout;
@@ -3726,16 +3823,28 @@ LoggedSet? _valuesFromControllers({
   }
 }
 
+/// A Set row's values. On an exercise whose type has a load, a Set with no
+/// load shows [noLoadText] (default "–") and the user's weight unit
+/// [noLoadUnit] in its place, as in "– kg x 8"
+/// (docs/designs/exercise-memory.md, item 9): nothing was remembered for it.
 String _formatSet(
   AppLocalizations l10n,
   LoggedSetRecord set,
-  ExerciseRecord exercise,
-) {
+  ExerciseRecord exercise, {
+  required TrainingUnit noLoadUnit,
+  String? noLoadText,
+}) {
   final load = set.values.load;
   final reps = set.values.reps;
-  if (load != null && reps != null) {
-    return '${load.entered} ${_unitShortLabel(l10n, load.unit)} x '
-        '${reps.entered}';
+  final noLoad =
+      load == null && exercise.type.dimensions.contains(DimensionId.load);
+  final noLoadSegment = '${noLoadText ?? l10n.trainingNoLoadPlaceholder} '
+      '${_unitShortLabel(l10n, noLoadUnit)}';
+  if ((load != null || noLoad) && reps != null) {
+    final loadText = load == null
+        ? noLoadSegment
+        : '${load.entered} ${_unitShortLabel(l10n, load.unit)}';
+    return '$loadText x ${reps.entered}';
   }
 
   final segments = <String>[];
@@ -3743,6 +3852,8 @@ String _formatSet(
     final value = set.values.valueFor(dimension);
     if (value != null) {
       segments.add(_formatDimensionValue(l10n, value));
+    } else if (dimension == DimensionId.load) {
+      segments.add(noLoadSegment);
     }
   }
 

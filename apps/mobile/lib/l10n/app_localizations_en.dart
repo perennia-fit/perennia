@@ -1294,6 +1294,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get trainingEnterLoad => 'Enter a load';
+
+  @override
+  String get trainingNoLoadPlaceholder => '–';
+
+  @override
+  String get trainingNoLoadYet => 'no load yet';
+
+  @override
   String trainingSetNotLogged(String reason) {
     return 'Set not logged: $reason';
   }

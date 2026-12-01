@@ -291,6 +291,23 @@ void main() {
       expect(byId[emptyWorkoutId]!.templateName, isNull);
     });
 
+    test(
+        'a Planned Set with no load yet keeps its reps behind a dash and '
+        'the weight unit', () async {
+      final started = await startTemplate('Upper B', plannedSets: 2);
+      final workout = await firstWorkoutWhere(
+        homeRepository.watchWorkout(started.workoutId),
+        (workout) => workout.setCount == 2,
+      );
+      expect(
+        workout.workoutExercises.single.sets.map((set) => set.description),
+        <String>[
+          'Upper B Press - \u2013 kg x 8',
+          'Upper B Press - \u2013 kg x 8',
+        ],
+      );
+    });
+
     test('performed counts split Performed from Planned Sets', () async {
       final started = await startTemplate('Upper B');
       final exerciseId = (await repositories.workoutExercises

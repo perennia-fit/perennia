@@ -1247,15 +1247,25 @@ HomeSummary _homeSummaryFrom({
   );
 }
 
+/// One Set's line: the exercise name, then load × reps when it has reps.
+/// On an exercise whose type has a load, a Set with no load (nothing was
+/// remembered for it) shows "–" and the exercise's default load unit, as in
+/// "Bench Press - – kg x 8" (docs/designs/exercise-memory.md, item 9).
 String _formatSet(LoggedSetRecord set, ExerciseRecord? exercise) {
   final load = set.values.load;
   final reps = set.values.reps;
   final exerciseName = exercise?.name ?? 'Unknown exercise';
-  if (load != null && reps != null) {
+  if (reps == null) {
+    return exerciseName;
+  }
+  if (load != null) {
     return '$exerciseName - ${load.entered} ${_unitLabel(load.unit)} x '
         '${reps.entered}';
   }
-
+  if (exercise != null && exercise.type.dimensions.contains(DimensionId.load)) {
+    return '$exerciseName - \u2013 ${_unitLabel(exercise.defaultLoadUnit)} x '
+        '${reps.entered}';
+  }
   return exerciseName;
 }
 

@@ -842,12 +842,17 @@ class WorkoutTemplateRepository {
     return _validatePrescriptionDraft(exercise, draft);
   }
 
+  /// Adds a Prescription to [templateExerciseId]. Its load is never stored:
+  /// a Workout Template plans structure and targets, and the load comes from
+  /// Exercise Memory when the Template is started
+  /// (docs/designs/exercise-memory.md, item 8).
   Future<String> addPrescription(
     String templateExerciseId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
+    draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
       batchId: batchId,
@@ -881,12 +886,15 @@ class WorkoutTemplateRepository {
     });
   }
 
+  /// Rewrites [prescriptionId]'s values. Its load is written as null, as in
+  /// [addPrescription].
   Future<void> updatePrescription(
     String prescriptionId,
     PrescriptionDraft draft, {
     String actor = 'app',
     String? batchId,
   }) {
+    draft = _withoutLoadDraft(draft);
     final context = _repositories._writeContexts.create(
       actor: actor,
       batchId: batchId,
@@ -1897,12 +1905,16 @@ class WorkoutTemplateRepository {
     PrescriptionDraft draft,
   ) {
     final exercise = _exerciseFromRow(exerciseRow);
+    // A fixed Prescription's targets are a subset of the exercise's
+    // dimensions, and none is valid: a dimension it leaves out comes from
+    // Exercise Memory at materialize (docs/designs/exercise-memory.md,
+    // item 8).
     if (draft.mode == PrescriptionMode.fixed &&
-        !exercise.type.accepts(draft.values)) {
+        !draft.values.dimensionIds.every(exercise.type.dimensions.contains)) {
       throw ArgumentError.value(
         draft.values,
         'values',
-        'Fixed Prescription values must match the Exercise dimensions.',
+        'Fixed Prescription values must be among the Exercise dimensions.',
       );
     }
     return plan_validation.validatePrescription(
@@ -1948,6 +1960,19 @@ void _requireExactReorderIds({
       'Reorder ids must include each active $label exactly once.',
     );
   }
+}
+
+/// [draft] with its load removed.
+PrescriptionDraft _withoutLoadDraft(PrescriptionDraft draft) {
+  if (draft.values.load == null) {
+    return draft;
+  }
+  return PrescriptionDraft(
+    mode: draft.mode,
+    values: withoutLoad(draft.values),
+    repeat: draft.repeat,
+    restAfter: draft.restAfter,
+  );
 }
 
 PrescriptionsCompanion _prescriptionInsertCompanion({

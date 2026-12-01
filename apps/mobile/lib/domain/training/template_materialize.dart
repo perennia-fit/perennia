@@ -217,27 +217,3 @@ LoggedSet withoutLoad(LoggedSet values) {
       .toList(growable: false);
   return rest.isEmpty ? LoggedSet.completion() : LoggedSet.fromValues(rest);
 }
-
-/// Deterministic zero-value Set for an Exercise that has never been
-/// performed. Every dimension entry is literally "0" in the Exercise's own
-/// default units — materialize never fabricates a plausible value and never
-/// leaves a copy-previous Prescription unresolved.
-LoggedSet zeroLoggedSetFor({
-  required List<DimensionId> dimensions,
-  required TrainingUnit defaultLoadUnit,
-}) {
-  if (dimensions.isEmpty) {
-    return LoggedSet.completion();
-  }
-  return LoggedSet.fromValues(
-    dimensions.map((dimension) {
-      final unit = switch (dimension) {
-        DimensionId.load => defaultLoadUnit,
-        DimensionId.reps => TrainingUnit.repetition,
-        DimensionId.duration => TrainingUnit.second,
-        DimensionId.distance => TrainingUnit.kilometer,
-      };
-      return SetDimensionValue(dimension: dimension, entered: '0', unit: unit);
-    }),
-  );
-}

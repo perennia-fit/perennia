@@ -2,7 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
-import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/drift.dart'
+    show
+        ApplyInterceptor,
+        QueryExecutor,
+        QueryInterceptor,
+        Value,
+        driftRuntimeOptions;
+import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -537,15 +544,70 @@ void main() {
       );
     });
 
+    test(
+        'resolving an exercise\'s first-Set values over 50k Sets stays under '
+        '100 ms', () async {
+      final database = AppDatabase.inMemory();
+      addTearDown(database.close);
+      final repositories = TrainingRepositories(database);
+      final fixture = await seedLargeExerciseOverviewHistoryFixture(database);
+      final workoutId = await repositories.workoutSessions.create(
+        WorkoutSessionDraft(
+          startedAt:
+              fixture.workouts.last.startedAt.add(const Duration(days: 7)),
+          timezone: 'UTC',
+        ),
+      );
+
+      // The fastest of three reads: the query's own cost, not a stall from
+      // another test file running on the host at the same time.
+      Duration? fastest;
+      for (var run = 0; run < 3; run += 1) {
+        final stopwatch = Stopwatch()..start();
+        final first = await repositories.sets.resolveFirstSetValues(
+          workoutId,
+          fixture.exercise.id,
+        );
+        stopwatch.stop();
+        expect(
+          first?.values.load,
+          isNotNull,
+          reason: 'Bench Press remembers its Last Session.',
+        );
+        if (fastest == null || stopwatch.elapsed < fastest) {
+          fastest = stopwatch.elapsed;
+        }
+      }
+      expect(
+        fastest,
+        lessThan(exerciseOpenMemoryBudget),
+        reason: 'Opening an exercise must not keep the lifter waiting.',
+      );
+    });
+
     testWidgets('Log set confirms optimistically within one frame', (
       tester,
     ) async {
-      final database = AppDatabase.inMemory();
+      final memoryReads = _MemoryQueryCounter();
+      final database = AppDatabase(
+        NativeDatabase.memory().interceptWith(memoryReads),
+      );
       addTearDown(database.close);
       final repositories = TrainingRepositories(database);
       final workoutExerciseId = await tester.runAsync(
         () => _createWorkoutExercise(repositories),
       );
+      // The counter sees the memory query when it runs.
+      await tester.runAsync(() async {
+        final workoutExercise =
+            await repositories.workoutExercises.getById(workoutExerciseId!);
+        await repositories.sets.resolveFirstSetValues(
+          workoutExercise!.workoutId,
+          workoutExercise.exerciseId,
+        );
+      });
+      expect(memoryReads.count, 1);
+      memoryReads.count = 0;
 
       await _pumpTrainingScreen(tester, repositories, workoutExerciseId!);
       await tester.enterText(
@@ -575,6 +637,9 @@ void main() {
         ),
       );
       expect(sets, hasLength(1));
+      // Memory lives in the stored Planned Sets: Log set never re-derives it
+      // (docs/designs/exercise-memory.md, CUJ 8).
+      expect(memoryReads.count, 0);
 
       await _tearDownTrainingScreen(tester);
     });
@@ -699,6 +764,24 @@ void main() {
       }
     });
   });
+}
+
+/// Counts the Exercise Memory query (`LoggedSetRepository.rememberSetsFor`),
+/// the only select that reads the `memory_row` column.
+class _MemoryQueryCounter extends QueryInterceptor {
+  var count = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) {
+    if (statement.contains('memory_row')) {
+      count += 1;
+    }
+    return super.runSelect(executor, statement, args);
+  }
 }
 
 Future<String> _createWorkoutExercise(TrainingRepositories repositories) async {

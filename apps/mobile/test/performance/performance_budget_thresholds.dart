@@ -9,6 +9,12 @@ const setSaveConfirmationFrameBudget = Duration(milliseconds: 16);
 const materializeTemplateExerciseCount = 10;
 const materializeTemplateBudget = Duration(milliseconds: 300);
 
+/// `resolveFirstSetValues` for one exercise on the 50k-set history: the
+/// memory read when an exercise opens on the Training Screen
+/// (docs/designs/exercise-memory.md, Non-Functional Requirements). Log set
+/// never runs it.
+const exerciseOpenMemoryBudget = Duration(milliseconds: 100);
+
 const coldStartHomeInteractiveBudget = Duration(seconds: 2);
 const recordedColdStartHomeInteractiveBaseline = Duration(milliseconds: 420);
 const recordedColdStartHomeInteractiveBaselineDate = '2026-06-21';

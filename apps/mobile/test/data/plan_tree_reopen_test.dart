@@ -76,9 +76,14 @@ void main() {
         detail?.exercises.first.prescriptions.single.id,
         prescriptionId,
       );
+      // The Template keeps its reps target; a load is never stored.
       expect(
-        detail?.exercises.first.prescriptions.single.values.load?.entered,
-        '80',
+        detail?.exercises.first.prescriptions.single.values.reps?.entered,
+        '6',
+      );
+      expect(
+        detail?.exercises.first.prescriptions.single.values.load,
+        isNull,
       );
 
       final groupId = await repositories.workoutTemplates.createTemplateGroup(

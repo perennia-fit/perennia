@@ -167,10 +167,14 @@ RememberedSets rememberSets({
 }) {
   final currentSecond = _epochSecond(current.startedAt);
   final qualifyingByWorkoutId = <String, List<MemoryCandidateSet>>{};
+  // A long history shares a few value instances (the app parses each
+  // distinct one once), so the dimension check runs once per instance.
+  final matchesDimensions = Map<LoggedSet, bool>.identity();
   for (final set in sets) {
     if (set.deleted ||
         !set.completed ||
-        !sameDimensionIds(set.values.dimensionIds, dimensions)) {
+        !(matchesDimensions[set.values] ??=
+            sameDimensionIds(set.values.dimensionIds, dimensions))) {
       continue;
     }
     (qualifyingByWorkoutId[set.workoutId] ??= <MemoryCandidateSet>[]).add(set);

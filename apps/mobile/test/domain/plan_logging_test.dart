@@ -295,8 +295,57 @@ void main() {
         _set('1', 0, values: _r('10')),
         _set('2', 1, values: _r('10')),
       ];
+      // Its form has no load field, so the new values never hold one.
       expect(_carry(sets, sets[0], _r('10')), isEmpty);
-      expect(_carry(sets, sets[0], _lr('20', '10')), isEmpty);
+    });
+
+    test(
+        'an absent load takes the first load typed: later Sets with no load '
+        'take it (Exercise Memory CUJ 5)', () {
+      final sets = [
+        _set('1', 0, values: _r('8')),
+        _set('2', 1, values: _r('8')),
+        _set('3', 2, values: _r('8')),
+      ];
+      expect(_carry(sets, sets[0], _lr('60', '8')), [
+        _target('2', [_load('60')]),
+        _target('3', [_load('60')]),
+      ]);
+    });
+
+    test('an absent load leaves a later Set that has a load', () {
+      final sets = [
+        _set('1', 0, values: _r('8')),
+        _set('2', 1, values: _lr('70', '8')),
+        _set('3', 2, values: _r('8')),
+        _set('4', 3, values: _r('8'), done: true),
+      ];
+      expect(_carry(sets, sets[0], _lr('60', '8')), [
+        _target('3', [_load('60')]),
+      ]);
+    });
+
+    test(
+        'a load typed today carries only to the Sets that held the same '
+        'remembered load (Exercise Memory CUJ 8)', () {
+      final sets = [
+        _set('1', 0, values: _lr('80', '8')),
+        _set('2', 1, values: _lr('80', '8')),
+        _set('3', 2, values: _lr('75', '8')),
+      ];
+      expect(_carry(sets, sets[0], _lr('82.5', '8')), [
+        _target('2', [_load('82.5')]),
+      ]);
+    });
+
+    test('fewer reps than the target carry nothing (Exercise Memory CUJ 9)',
+        () {
+      final sets = [
+        _set('1', 0, values: _lr('80', '8')),
+        _set('2', 1, values: _lr('80', '8')),
+        _set('3', 2, values: _lr('75', '8')),
+      ];
+      expect(_carry(sets, sets[0], _lr('80', '6')), isEmpty);
     });
   });
 

@@ -2234,6 +2234,24 @@ abstract class AppLocalizations {
   /// **'Set {number} logged · {count, plural, =1{1 later set updated} other{{count} later sets updated}}'**
   String trainingSetLoggedCarried(int number, int count);
 
+  /// Notice when Log set or Update is tapped with an empty load field on an exercise that records load. Nothing is written.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a load'**
+  String get trainingEnterLoad;
+
+  /// Shown in place of a Set's load when the Set has none yet (nothing remembered), followed by the weight unit, as in '– kg × 8'.
+  ///
+  /// In en, this message translates to:
+  /// **'–'**
+  String get trainingNoLoadPlaceholder;
+
+  /// Screen reader label for the no-load placeholder dash.
+  ///
+  /// In en, this message translates to:
+  /// **'no load yet'**
+  String get trainingNoLoadYet;
+
   /// No description provided for @trainingSetNotLogged.
   ///
   /// In en, this message translates to:

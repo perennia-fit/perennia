@@ -135,6 +135,11 @@ bool _isPlannedZero(SetDimensionValue? value) =>
 ///     equals that stored load takes the new one. Carrying by the planned
 ///     value fixes a weight missing from the plan without lowering a plan
 ///     after a missed rep, and keeps a pyramid's shape.
+/// *   **Absent load.** When [logged] has no stored load and the form now
+///     has one, every later Planned Set with no load takes it. A Planned Set
+///     has no load when nothing was remembered for it
+///     (docs/designs/exercise-memory.md, Technical Plan section 4), so the
+///     first load the lifter types fills the rest, as a placeholder does.
 /// *   **Placeholders.** For each of reps, duration and distance: only when
 ///     [logged]'s stored value is a planned zero and the new value differs;
 ///     then every later Planned Set whose value for it is a planned zero
@@ -166,6 +171,7 @@ List<CarryTarget> carryForwardFor({
   final newLoad = newValues.load;
   final loadCarries =
       storedLoad != null && newLoad != null && newLoad != storedLoad;
+  final absentLoadCarries = storedLoad == null && newLoad != null;
 
   final placeholderCarries = <DimensionId, SetDimensionValue>{
     for (final dimension in _placeholderDimensions)
@@ -180,6 +186,8 @@ List<CarryTarget> carryForwardFor({
     final values = <SetDimensionValue>[];
     final load = set.values.load;
     if (loadCarries && load == storedLoad && load != newLoad) {
+      values.add(newLoad);
+    } else if (absentLoadCarries && load == null) {
       values.add(newLoad);
     }
     for (final entry in placeholderCarries.entries) {

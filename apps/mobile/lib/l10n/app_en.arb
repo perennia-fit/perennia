@@ -850,6 +850,18 @@
       }
     }
   },
+  "trainingEnterLoad": "Enter a load",
+  "@trainingEnterLoad": {
+    "description": "Notice when Log set or Update is tapped with an empty load field on an exercise that records load. Nothing is written."
+  },
+  "trainingNoLoadPlaceholder": "–",
+  "@trainingNoLoadPlaceholder": {
+    "description": "Shown in place of a Set's load when the Set has none yet (nothing remembered), followed by the weight unit, as in '– kg × 8'."
+  },
+  "trainingNoLoadYet": "no load yet",
+  "@trainingNoLoadYet": {
+    "description": "Screen reader label for the no-load placeholder dash."
+  },
   "trainingSetNotLogged": "Set not logged: {reason}",
   "@trainingSetNotLogged": {
     "placeholders": {

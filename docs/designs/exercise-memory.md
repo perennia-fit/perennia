@@ -472,7 +472,9 @@ filled by one rule:
 1.  The values last logged in this visit. A **visit** runs from opening the
     exercise's Training Screen to leaving it.
 2.  When the exercise has no Sets in this Workout: ordinal 1 from
-    `resolveFirstSetValues`, in its stored units.
+    `resolveFirstSetValues`, in its stored units. A `"0"` reps, duration or
+    distance placeholder (nothing remembered) shows as an empty field, as
+    it did before, so a sparse Set never logs a zero nobody typed.
 3.  Otherwise: the exercise's last Set in this Workout.
 
 `resolveFirstSetValues` runs once, when the exercise opens. One rule, one
@@ -1056,16 +1058,21 @@ Verifies: Verification Plan items V1, V2, V3, V5, V6, V7, V8.
 *   **Type / Scope**: Widgets and formatters.
 *   **Proposed Changes**: On an exercise whose type has a load dimension, an
     absent load renders as `–` (U+2013) followed by the user's weight-unit
-    label, as in "– kg × 8". These files:
+    label, as in "– kg × 8", each surface keeping its own load × reps
+    separator. The unit is the unit setting's weight unit where the
+    surface reads settings (the Training Screen, Exercise Overview), and the
+    exercise's default load unit in the two plain-text formatters built in
+    repositories (Today cards, Copy summary). These files:
 
     | File | Surface |
     |---|---|
-    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows, the Navigation Panel |
+    | `apps/mobile/lib/features/training/widgets/training_screen.dart` | Set rows (the Navigation Panel shows set counts, not values) |
     | `apps/mobile/lib/features/home/repositories/home_repository.dart` (`_formatSet`) | Today and Workout cards. It must stop dropping the values when load is null |
     | `apps/mobile/lib/features/analytics/widgets/exercise_overview_screen.dart` | History tab |
     | `apps/mobile/lib/domain/training/workout_share_summary.dart` | Copy summary |
 
-    The `–` carries the semantics label `trainingNoLoadYet`.
+    The `–` carries the semantics label `trainingNoLoadYet`: a row's spoken
+    label reads "no load yet kg x 8".
 
 #### Item 10. `apps/mobile/lib/l10n/app_en.arb` (Modify; regenerate with `flutter gen-l10n`)
 
