@@ -748,6 +748,116 @@ export function reusableLabels(inputs, sources, { questionHash, modelDigest }) {
   return reusable;
 }
 
+/**
+ * The labels an exercise that `label` sent but could not label falls back to:
+ * `Map<id, label>` of any label for it in a source written under the current
+ * question hash and the running model's digest, whatever its `inputHash`. The
+ * spec says a failed exercise keeps its old label; one made under another
+ * question or model cannot, because the file is written under one header and
+ * would then claim a model that never made it. Later sources win, as in
+ * reusableLabels.
+ */
+export function keptLabels(ids, sources, { questionHash, modelDigest }) {
+  const kept = new Map();
+  for (const source of sources) {
+    const header = source?.header;
+    if (
+      header == null ||
+      header.questionHash !== questionHash ||
+      header.modelDigest !== modelDigest
+    ) {
+      continue;
+    }
+    for (const id of ids) {
+      const label = source.labels.get(id);
+      if (label !== undefined) {
+        kept.set(id, label);
+      }
+    }
+  }
+  return kept;
+}
+
+/**
+ * The `answers` of one label from a `POST /v1/systemone` response:
+ * `answers.<attribute>.probabilities` for all seven attributes, each in
+ * Appendix A's attribute order with its options in Appendix A's order and
+ * `unknown` last, every probability rounded to three decimal places and the
+ * options that round to 0 (below 0.0005) left out. `null` when an attribute is
+ * missing or not an object, when an option is not one of Appendix A's or
+ * `unknown`, or when a probability is not a number from 0 to 1: `label`
+ * counts that as a failed attempt.
+ */
+export function labelAnswersFromResponse(response) {
+  const answers = isPlainObject(response) ? response.answers : null;
+  if (!isPlainObject(answers)) {
+    return null;
+  }
+  const result = {};
+  for (const question of ATTRIBUTE_QUESTIONS) {
+    const attribute = question.attribute;
+    const probabilities = isPlainObject(answers[attribute])
+      ? answers[attribute].probabilities
+      : null;
+    if (!isPlainObject(probabilities)) {
+      return null;
+    }
+    const allowed = OPTION_IDS.get(attribute);
+    for (const [option, probability] of Object.entries(probabilities)) {
+      if (
+        !allowed.has(option) ||
+        typeof probability !== "number" ||
+        !(probability >= 0 && probability <= 1)
+      ) {
+        return null;
+      }
+    }
+    const kept = {};
+    for (const option of allowed) {
+      const probability = probabilities[option];
+      if (probability === undefined) {
+        continue;
+      }
+      const rounded = Number(probability.toFixed(3));
+      if (rounded > 0) {
+        kept[option] = rounded;
+      }
+    }
+    result[attribute] = kept;
+  }
+  return result;
+}
+
+/**
+ * The text of attribute-labels.ndjson (or its checkpoint): the header
+ * `{format, formatVersion: 1, questionHash, model, modelDigest}`, then one
+ * line `{id, seedHash, inputHash, answers}` per label sorted by id in
+ * code-unit order, each line ending in a newline. `labels` is `Map<id, label>`.
+ */
+export function serializeLabels({ questionHash, model, modelDigest }, labels) {
+  const lines = [
+    JSON.stringify({
+      format: LABELS_FORMAT,
+      formatVersion: 1,
+      questionHash,
+      model,
+      modelDigest,
+    }),
+  ];
+  for (const id of [...labels.keys()].sort(compareCodeUnits)) {
+    const label = labels.get(id);
+    lines.push(
+      JSON.stringify({
+        id,
+        seedHash: label.seedHash,
+        inputHash: label.inputHash,
+        answers: label.answers,
+      }),
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 // ---------------------------------------------------------------------------
 // Ranking.
 // ---------------------------------------------------------------------------
