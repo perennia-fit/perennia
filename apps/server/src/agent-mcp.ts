@@ -1511,7 +1511,7 @@ export function createAgentMcpServer({
     {
       title: "Materialize Agent Workout Template",
       description:
-        "Start one planned training-program session by materializing its Workout Template into a new Workout, capped resolved Sets, and exactly one Template Link through the same idempotent Activity Log and sync-nudge path as REST. copyPrevious resolves from completed history, or zero-values when never performed; Routine/slot provenance advances derived rotation exactly once.",
+        "Start one planned training-program session by materializing its Workout Template into a new Workout, capped resolved Sets, and exactly one Template Link through the same idempotent Activity Log and sync-nudge path as REST. Each Planned Set's load comes from the exercise's Last Session, set by set; empty when it was never performed. Routine/slot provenance advances derived rotation exactly once.",
       inputSchema: AgentMcpPlanMaterializeInputSchema,
       outputSchema: AgentPlanMaterializeResponseSchema
     },

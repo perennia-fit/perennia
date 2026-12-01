@@ -243,6 +243,8 @@ const JOBS = {
       'apps/server/test/lab-results.golden.test.mjs',
       'apps/server/src/exercise-memory.ts',
       'apps/server/test/exercise-memory.golden.test.mjs',
+      'apps/server/src/agent-plan-materialize.ts',
+      'apps/server/test/agent-plan-materialize.golden.test.mjs',
       'apps/server/package.json', '.node-version',
       'apps/mobile/lib/domain/**', 'apps/mobile/lib/features/body_tracker/**',
       'apps/mobile/test/domain/**', 'apps/mobile/test/features/body_tracker/**',

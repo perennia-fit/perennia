@@ -153,6 +153,17 @@ final class TemplateMaterializeRepository {
 
     final localNow = (now ?? DateTime.now()).toLocal();
     final localDate = TrainingDayDate.fromDateTime(localNow);
+    // Memory is resolved before the Workout row exists (its id is null), so
+    // the new Workout can never remember itself; the write order below is
+    // unchanged (docs/designs/exercise-memory.md, Technical Plan section 3).
+    final memoryByExerciseId = await _repositories.sets.rememberSetsFor(
+      current: MemoryWorkoutRef(
+        id: null,
+        startedAt: localNow,
+        workoutTemplateId: template.id,
+      ),
+      exerciseIds: content.exercises.map((exercise) => exercise.exerciseId),
+    );
     final workoutId = await _repositories.workoutSessions._create(
       WorkoutSessionDraft(
         startedAt: localNow,
@@ -163,25 +174,20 @@ final class TemplateMaterializeRepository {
       context,
     );
 
-    final lastPerformedByExerciseId = await _lastPerformedValuesByExerciseId(
-      content.exercises.map((exercise) => exercise.exerciseId).toSet(),
-    );
-
     final exerciseInputs = content.exercises.map((exercise) {
       return MaterializeExerciseInput(
         exerciseId: exercise.exerciseId,
         dimensions: exercise.exercise.type.dimensions,
-        defaultLoadUnit: exercise.exercise.defaultLoadUnit,
+        memory: memoryByExerciseId[exercise.exerciseId] ?? RememberedSets.none,
         prescriptions: exercise.prescriptions.map((prescription) {
+          final fixed = prescription.mode == PrescriptionMode.fixed;
           return MaterializePrescriptionInput(
-            mode: prescription.mode == PrescriptionMode.fixed
+            mode: fixed
                 ? MaterializePrescriptionMode.fixed
                 : MaterializePrescriptionMode.copyPrevious,
-            fixedValues: prescription.mode == PrescriptionMode.fixed
-                ? prescription.values
-                : null,
-            lastPerformedValues:
-                lastPerformedByExerciseId[exercise.exerciseId],
+            // A stored Prescription load (an undo or an old archive can
+            // bring one back) is never a target: load comes from memory.
+            targets: fixed ? withoutLoad(prescription.values) : null,
             repeat: prescription.repeat,
             restAfter: prescription.restAfter,
           );
@@ -300,40 +306,6 @@ final class TemplateMaterializeRepository {
       templateLinkId: linkId,
       batchId: context.batchId,
     );
-  }
-
-  /// Resolves each exercise's most recent genuinely-performed values, for
-  /// copy-previous Prescription resolution.
-  ///
-  /// Only completed Sets ([LoggedSetRow.isCompleted]) count as "performed" —
-  /// a not-yet-performed placeholder Set (e.g. one left behind by an
-  /// abandoned/unfinished materialized Workout) must never be fabricated
-  /// into a copy-previous value (ROUTINES.md; mirrors the completion gate in
-  /// `performanceVolumeSamples`).
-  Future<Map<String, LoggedSet>> _lastPerformedValuesByExerciseId(
-    Set<String> exerciseIds,
-  ) async {
-    if (exerciseIds.isEmpty) {
-      return const <String, LoggedSet>{};
-    }
-    final rows = await (_database.select(_database.loggedSets)
-          ..where(
-            (row) =>
-                row.exerciseId.isIn(exerciseIds) &
-                row.deletedAt.isNull() &
-                row.isCompleted.equals(true),
-          )
-          ..orderBy([
-            (row) => OrderingTerm.asc(row.exerciseId),
-            (row) => OrderingTerm.desc(row.performedAt),
-            (row) => OrderingTerm.desc(row.id),
-          ]))
-        .get();
-    final result = <String, LoggedSet>{};
-    for (final row in rows) {
-      result.putIfAbsent(row.exerciseId, () => _loggedSetValuesFromRow(row));
-    }
-    return result;
   }
 
   Future<TemplateLinkRow> _requireTemplateLinkRow(String id) async {

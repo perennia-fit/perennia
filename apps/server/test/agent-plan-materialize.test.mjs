@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -15,7 +15,6 @@ import {
   createDrizzleAgentPlanMaterializeStore,
   createDrizzleAgentPlanReadStore,
   createInMemoryAgentCatalogStore,
-  materializeAgentTemplateContent,
   schema,
 } from "../src/index.ts";
 
@@ -28,26 +27,6 @@ if (!databaseUrl && process.env.CI === "true") {
 }
 
 const skip = databaseUrl ? false : "DATABASE_URL is not set.";
-
-test("TypeScript materialize semantics match every shared M34 app fixture", async () => {
-  const fixture = JSON.parse(
-    await readFile(
-      new URL(
-        "../../../packages/golden-vectors/vectors/m34-plan-materialize.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-
-  for (const fixtureCase of fixture.cases) {
-    assert.deepEqual(
-      materializeAgentTemplateContent(fixtureCase.input),
-      fixtureCase.expected,
-      fixtureCase.name,
-    );
-  }
-});
 
 test("materialize rejects an expansion above the 100-Set cap before writing or nudging", async () => {
   const writes = [];
@@ -153,11 +132,8 @@ test("agent_materialize_workout_template mirrors REST over bearer-authenticated 
     async loadMaterializeSource() {
       return source;
     },
-    async loadMaterializeHistory() {
-      return {
-        lastPerformedValuesByExerciseId: {},
-        defaultLoadUnitsByExerciseId: {},
-      };
+    async loadMemoryCandidates() {
+      return { workouts: [], sets: [] };
     },
     async writeMaterialization(input) {
       writes.push(input);
@@ -226,7 +202,7 @@ test("agent_materialize_workout_template mirrors REST over bearer-authenticated 
 });
 
 test(
-  "materialize resolves history, writes one agent batch/link, nudges once, and concurrent retries advance rotation once",
+  "materialize remembers the Last Session, writes one agent batch/link, nudges once, and concurrent retries advance rotation once",
   { skip },
   async () => {
     await applyMigrations(databaseUrl);
@@ -304,11 +280,13 @@ test(
             row.payload.is_completed === false,
         ),
       );
+      // Never performed: no load at all (0 kg is a real load), and the
+      // reps placeholder.
       const zeroSet = setRows.find(
         (row) => row.payload.exercise_id === ids.zeroExercise,
       );
-      assert.equal(zeroSet.payload.load_entered, "0");
-      assert.equal(zeroSet.payload.load_unit, "pound");
+      assert.equal(zeroSet.payload.load_entered, null);
+      assert.equal(zeroSet.payload.load_unit, null);
       assert.equal(zeroSet.payload.reps_entered, "0");
       assert.equal(zeroSet.payload.workout_local_date, "2026-07-24");
       assert.equal(
@@ -503,6 +481,218 @@ test(
   },
 );
 
+test(
+  "an agent materialize writes the m45 Planned Sets for the same rows (CUJ 12)",
+  { skip },
+  async () => {
+    const vector = JSON.parse(
+      await readFile(
+        new URL(
+          "../../../packages/golden-vectors/vectors/m45-exercise-memory.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const vectorCase = vector.cases.find(
+      (candidate) =>
+        candidate.name ===
+        "template-tier-beats-newer-workout-from-another-template",
+    );
+    const { input } = vectorCase;
+    await applyMigrations(databaseUrl);
+    const database = createDatabaseClient(databaseUrl);
+    const userId = `agent-materialize-memory-${randomUUID()}`;
+    const prefix = randomUUID();
+    const scoped = (id) => `${id}-${prefix}`;
+    const at = new Date("2026-07-24T02:00:00.000Z");
+    // Shift the case's instants so its current Workout starts a day ago:
+    // materialize refuses a startedAt ahead of the server clock.
+    const shift =
+      Date.now() - 86_400_000 - new Date(input.current.startedAt).getTime();
+    const shifted = (iso) => new Date(new Date(iso).getTime() + shift);
+    const templateId = scoped(input.current.workoutTemplateId);
+    const exerciseId = scoped(input.exercise.id);
+    const block = input.blocks[0];
+    const app = createMaterializeApp({
+      userId,
+      agentCatalogStore: createDrizzleAgentCatalogStore(database.db),
+      agentPlanMaterializeStore: createDrizzleAgentPlanMaterializeStore(
+        database.db,
+      ),
+      syncNudgePublisher: {
+        async enqueueSyncNudge() {
+          return { enqueued: true, jobId: "memory-nudge" };
+        },
+      },
+    });
+
+    try {
+      await database.db.insert(schema.user).values({
+        id: userId,
+        name: "Agent Materialize Memory User",
+        email: `${userId}@example.com`,
+        emailVerified: true,
+      });
+      await database.db.insert(schema.exerciseCategories).values(
+        opaqueRow({
+          id: scoped("category"),
+          userId,
+          at,
+          payload: { name: "Strength", sort_order: 0, color_hex: "#336699" },
+        }),
+      );
+      await database.db.insert(schema.exercises).values(
+        exerciseRow({
+          id: exerciseId,
+          userId,
+          categoryId: scoped("category"),
+          name: "Bench Press",
+          defaultLoadUnit: "kilogram",
+          at,
+        }),
+      );
+      await database.db.insert(schema.workoutTemplates).values(
+        opaqueRow({
+          id: templateId,
+          userId,
+          at,
+          payload: { name: "Push A", notes: null },
+        }),
+      );
+      await database.db.insert(schema.templateExercises).values(
+        opaqueRow({
+          id: scoped("template-exercise"),
+          userId,
+          at,
+          payload: {
+            workout_template_id: templateId,
+            exercise_id: exerciseId,
+            position: 0,
+            note: null,
+          },
+        }),
+      );
+      await database.db.insert(schema.prescriptions).values(
+        opaqueRow({
+          id: scoped("prescription"),
+          userId,
+          at,
+          payload: {
+            ...prescriptionPayload({
+              templateExerciseId: scoped("template-exercise"),
+              repeat: block.repeat,
+              restAfter: block.restAfterSeconds,
+            }),
+            mode: "fixed",
+            // A stored load is ignored: the target is the reps alone.
+            load_value: 100,
+            load_unit: "kilogram",
+            load_entered: "100",
+            reps_value: Number(block.targets.reps.entered),
+            reps_unit: block.targets.reps.unit,
+            reps_entered: block.targets.reps.entered,
+          },
+        }),
+      );
+      await database.db.insert(schema.workoutSessions).values(
+        input.workouts.map((workout) => ({
+          ...workoutSessionRow({
+            id: scoped(workout.id),
+            userId,
+            startedAt: shifted(workout.startedAt).toISOString(),
+          }),
+          deletedAt: workout.deleted ? at : null,
+        })),
+      );
+      const linkedWorkouts = input.workouts.filter(
+        (workout) => workout.workoutTemplateId !== null,
+      );
+      if (linkedWorkouts.length > 0) {
+        await database.db.insert(schema.templateLinks).values(
+          linkedWorkouts.map((workout) =>
+            opaqueRow({
+              id: scoped(`link-${workout.id}`),
+              userId,
+              at,
+              payload: {
+                workout_id: scoped(workout.id),
+                workout_template_id: scoped(workout.workoutTemplateId),
+                routine_id: null,
+                slot: null,
+              },
+            }),
+          ),
+        );
+      }
+      await database.db.insert(schema.loggedSets).values(
+        input.sets.map((set) => {
+          const row = loggedSetRow({
+            id: scoped(set.id),
+            userId,
+            exerciseId,
+            at,
+            performedAt: shifted(
+              input.workouts.find((workout) => workout.id === set.workoutId)
+                .startedAt,
+            ).toISOString(),
+            isCompleted: set.completed,
+            loadEntered: set.values.load.entered,
+            repsEntered: set.values.reps.entered,
+          });
+          return {
+            ...row,
+            payload: {
+              ...row.payload,
+              workout_id: scoped(set.workoutId),
+              position: set.position,
+            },
+            deletedAt: set.deleted ? at : null,
+          };
+        }),
+      );
+
+      const response = await postMaterialize(app, {
+        idempotencyKey: `materialize-memory-${prefix}`,
+        workoutTemplateId: templateId,
+        routineId: null,
+        slot: null,
+        startedAt: shifted(input.current.startedAt).toISOString(),
+        timezone: "UTC",
+      });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+
+      const setRows = await database.sql`
+        select payload
+        from logged_sets
+        where user_id = ${userId}
+          and payload ->> 'workout_id' = ${body.workoutId}
+        order by (payload ->> 'position')::int
+      `;
+      assert.deepEqual(
+        setRows.map((row) => ({
+          values: Object.fromEntries(
+            ["load", "reps", "duration", "distance"]
+              .filter((dimension) => row.payload[`${dimension}_entered`] !== null)
+              .map((dimension) => [
+                dimension,
+                {
+                  entered: row.payload[`${dimension}_entered`],
+                  unit: row.payload[`${dimension}_unit`],
+                },
+              ]),
+          ),
+          restAfterSeconds: row.payload.planned_rest_after,
+        })),
+        vectorCase.expected.plannedSetValues,
+      );
+    } finally {
+      await database.close();
+    }
+  },
+);
+
 function createMaterializeApp({
   agentActivityStore,
   agentCatalogStore = materializeCatalog("user-1"),
@@ -563,11 +753,8 @@ function inMemoryMaterializeStore({ source, writes = [] }) {
     async loadMaterializeSource() {
       return source;
     },
-    async loadMaterializeHistory() {
-      return {
-        lastPerformedValuesByExerciseId: {},
-        defaultLoadUnitsByExerciseId: {},
-      };
+    async loadMemoryCandidates() {
+      return { workouts: [], sets: [] };
     },
     async writeMaterialization(input) {
       writes.push(input);
@@ -818,6 +1005,19 @@ async function seedMaterializeScenario(database, { userId, ids, at }) {
       },
     }),
   ]);
+  // Memory joins each Set to its Workout.
+  await database.db.insert(schema.workoutSessions).values([
+    workoutSessionRow({
+      id: `history-workout-${ids.completedSet}`,
+      userId,
+      startedAt: "2026-07-23T05:00:00.000Z",
+    }),
+    workoutSessionRow({
+      id: `history-workout-${ids.incompleteSet}`,
+      userId,
+      startedAt: "2026-07-24T05:00:00.000Z",
+    }),
+  ]);
   await database.db.insert(schema.loggedSets).values([
     loggedSetRow({
       id: ids.completedSet,
@@ -925,6 +1125,22 @@ function loggedSetRow({
       comment: null,
       side: null,
       rpe: null,
+    },
+  });
+}
+
+function workoutSessionRow({ id, userId, startedAt }) {
+  return opaqueRow({
+    id,
+    userId,
+    at: new Date(startedAt),
+    payload: {
+      started_at: startedAt,
+      timezone: "UTC",
+      local_date: startedAt.slice(0, 10),
+      ended_at: null,
+      comment: null,
+      focus_id: null,
     },
   });
 }

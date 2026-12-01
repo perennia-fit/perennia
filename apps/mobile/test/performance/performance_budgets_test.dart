@@ -466,6 +466,77 @@ void main() {
       expect(overview?.groups, hasLength(fixture.workouts.length));
     });
 
+    test(
+        'materializing a 10-exercise Template over 50k Sets stays under '
+        '300 ms', () async {
+      final database = AppDatabase.inMemory();
+      addTearDown(database.close);
+      final repositories = TrainingRepositories(database);
+      final fixture = await seedLargeExerciseOverviewHistoryFixture(database);
+      final exerciseIds = <String>[
+        fixture.exercise.id,
+        for (var index = 1; index < materializeTemplateExerciseCount; index++)
+          await repositories.exercises.create(
+            ExerciseDraft(
+              name: 'Memory exercise $index',
+              type: ExerciseType(const <DimensionId>[
+                DimensionId.load,
+                DimensionId.reps,
+              ]),
+              defaultLoadUnit: TrainingUnit.kilogram,
+            ),
+          ),
+      ];
+      final templateId = await repositories.workoutTemplates.create(
+        const WorkoutTemplateDraft(name: 'Ten exercises'),
+      );
+      for (final exerciseId in exerciseIds) {
+        final templateExerciseId = await repositories.workoutTemplates
+            .addExercise(templateId, exerciseId);
+        await repositories.workoutTemplates.addPrescription(
+          templateExerciseId,
+          PrescriptionDraft(
+            mode: PrescriptionMode.fixed,
+            values: _loadRepsSet(load: '60', reps: '8'),
+            repeat: 3,
+          ),
+        );
+      }
+      final now = fixture.workouts.last.startedAt.add(const Duration(days: 7));
+
+      // The fastest of three materializes: the transaction's own cost, not a
+      // stall from another test file running on the host at the same time.
+      Duration? fastest;
+      for (var run = 0; run < 3; run += 1) {
+        final stopwatch = Stopwatch()..start();
+        final result = await repositories.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: templateId),
+          now: now.add(Duration(minutes: run)),
+        );
+        stopwatch.stop();
+
+        final sets = await repositories.sets.listActiveForWorkout(
+          result.workoutId,
+        );
+        expect(sets, hasLength(materializeTemplateExerciseCount * 3));
+        expect(
+          sets
+              .where((set) => set.exerciseId == fixture.exercise.id)
+              .every((set) => set.values.load != null),
+          isTrue,
+          reason: 'Bench Press remembers its Last Session.',
+        );
+        if (fastest == null || stopwatch.elapsed < fastest) {
+          fastest = stopwatch.elapsed;
+        }
+      }
+      expect(
+        fastest,
+        lessThan(materializeTemplateBudget),
+        reason: 'Starting a Template must not keep the lifter waiting.',
+      );
+    });
+
     testWidgets('Log set confirms optimistically within one frame', (
       tester,
     ) async {
@@ -959,4 +1030,19 @@ List<String> _syntheticOpenFoodFactsLines(int count) {
     );
   }
   return (protocols: protocols, doses: doses, from: from, to: to);
+}
+
+LoggedSet _loadRepsSet({required String load, required String reps}) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.load,
+      entered: load,
+      unit: TrainingUnit.kilogram,
+    ),
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

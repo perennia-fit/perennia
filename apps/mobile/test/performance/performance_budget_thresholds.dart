@@ -3,6 +3,12 @@ const exerciseOverviewAggregateBudget = Duration(milliseconds: 300);
 
 const setSaveConfirmationFrameBudget = Duration(milliseconds: 16);
 
+/// Materializing a 10-exercise Workout Template on the 50k-set history, the
+/// whole transaction including the Exercise Memory query
+/// (docs/designs/exercise-memory.md, Non-Functional Requirements).
+const materializeTemplateExerciseCount = 10;
+const materializeTemplateBudget = Duration(milliseconds: 300);
+
 const coldStartHomeInteractiveBudget = Duration(seconds: 2);
 const recordedColdStartHomeInteractiveBaseline = Duration(milliseconds: 420);
 const recordedColdStartHomeInteractiveBaselineDate = '2026-06-21';
