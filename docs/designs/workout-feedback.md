@@ -31,9 +31,10 @@ the rest of the app:
     timer service plays the tones and vibrations itself, and on iOS the
     notification does.
 3.  **At Finish.** Finish Workout opens a summary sheet instead of a dialog
-    followed by a message: duration, sets, exercises and New Bests, an
-    `Update "Lower B"` row that lists the changes one per line ("Add Dips",
-    "Deadlift: sets changed") instead of the "+ / − / ~" shorthand, a
+    followed by a message: duration, sets, exercises and New Bests, a
+    "Changes from saved workout" section that lists the changes one per line
+    ("Add Dips", "Deadlift: sets changed") instead of the "+ / − / ~"
+    shorthand, with an **Update saved workout** button under them, a
     "Copy summary" row, and Done.
 4.  **Everywhere else.** Every other message uses one SnackBar style built
     from DESIGN.md tokens.
@@ -256,9 +257,10 @@ No open questions. Settled while drafting:
     *   The Workout is finished, and a sheet opens over it.
     *   The sheet shows "Lower B", "32m · 7 of 7 sets · 2 exercises", and
         under New bests "Deadlift · 140 kg" with the trophy marker.
-    *   A row reads `Update "Lower B"`, with "Remove Hip Thrust" and "Deadlift:
-        sets changed" under it.
-    *   Rows "Copy summary" and Done follow.
+    *   Under "Changes from saved workout" it lists "Remove Hip Thrust" and
+        "Deadlift: sets changed", with an **Update saved workout** button
+        under them.
+    *   The "Copy summary" row and Done follow.
     *   Done returns to the screen that opened the Workout. No dialog and no
         message appear.
 
@@ -800,7 +802,7 @@ with the Workout's other children.
 *   **Closing.** Done, a swipe-down and Back close the sheet. A tap on the
     scrim does not. The Finish button sits above the rising sheet, so a second
     tap of a double tap on Finish can land on the scrim, and closing there would
-    pop the Workout screen before the user saw the New Bests or the Update row.
+    pop the Workout screen before the user saw the New Bests or the Update button.
 
 *   **A second tap before the sheet opens.** Finish ignores a tap while an
     earlier one is still finishing, so a double tap writes the finish once and
@@ -840,9 +842,21 @@ with the Workout's other children.
         moment. The section always shows its header and one 48 dp row, which
         holds "—" until the read returns and "None" if there are none. The
         sheet doesn't jump.
-*   **`Update "Lower B"`.** It shows only when the Workout is linked to a
-    template and has diverged.
-    *   **The lines under it.** One line per change from the existing
+*   **Changes from saved workout.** A section that shows only when the
+    Workout is linked to a template and has diverged: a section label
+    ("Changes from saved workout"), the change lines in body text, and an
+    outlined, full-width **Update saved workout** button (48 dp high, the
+    style of the Training Screen's **Next: *exercise***) under them.
+    *   **Why a button, not a row.** This was first a row of the grouped list,
+        `Update "Lower B"` in the primary text colour with the lines under
+        it, above Copy summary. In use it read as a summary of what changed,
+        and a user who finished changed Workouts reported that the sheet
+        never offered the update. The button carries the action; the section
+        label says what the lines are. The label says "saved workout", the
+        UI word for a Workout Template ([CONTEXT.md](../../CONTEXT.md)) and
+        the word the Workout menu's dialog already uses, and leaves the
+        template's name to the sheet's title.
+    *   **The lines.** One line per change from the existing
         `TemplateDivergenceResult`, in this order:
         *   "Add Dips" for each added exercise, in Workout order;
         *   "Remove Hip Thrust" for each removed one, in template order (a
@@ -850,10 +864,10 @@ with the Workout's other children.
         *   "Deadlift: sets changed" for each changed one, in Workout order;
         *   "Exercise groups changed" if groups changed, the existing
             `templateUpdateGroupsChangedNote`.
-    *   **Tapping it** runs the existing `updateTemplateFromWorkout` and
-        ignores further taps while it runs. The row then reads `"Lower B"
-        updated` and is disabled.
-    *   **On failure** it reads `Couldn't update "Lower B"` and stays enabled.
+    *   **Tapping the button** runs the existing `updateTemplateFromWorkout`
+        and ignores further taps while it runs. The button then reads "Saved
+        workout updated" and is disabled. The lines stay.
+    *   **On failure** it reads "Couldn't update. Try again" and stays enabled.
         Failure is either a `null` result (the template is gone) or an
         exception.
     *   **The menu's dialog.** The same lines replace the "+ / − / ~" text in
@@ -2013,7 +2027,8 @@ from Accessibility, `textScaler: 2.0` for the sheet; manual checks 8 and 9.
         A `null` result or an exception shows the failure text.
     *   **Copy summary** calls `copyWorkoutSummary` with the `HomeController` that
         `homeControllerProvider` gives and `workoutId`, then shows "Copied".
-    *   **Keys:** `sheetKey`, `updateTemplateKey`, `copySummaryKey`, `doneKey`.
+    *   **Keys:** `sheetKey`, `templateChangesKey` (the changes section),
+        `updateTemplateKey` (its button), `copySummaryKey`, `doneKey`.
 
 #### `apps/mobile/lib/features/home/widgets/workout_screen.dart` (Modify)
 
@@ -2039,9 +2054,10 @@ from Accessibility, `textScaler: 2.0` for the sheet; manual checks 8 and 9.
             sets") and `exercises` is an `int`
         *   `finishSummaryNewBests`: "New bests"
         *   `finishSummaryNoNewBests`: "None"
-        *   `finishSummaryUpdate`: `Update "{template}"`
-        *   `finishSummaryUpdated`: `"{template}" updated`
-        *   `finishSummaryUpdateFailed`: `Couldn't update "{template}"`
+        *   `finishSummaryChanges`: "Changes from saved workout"
+        *   `finishSummaryUpdate`: "Update saved workout"
+        *   `finishSummaryUpdated`: "Saved workout updated"
+        *   `finishSummaryUpdateFailed`: "Couldn't update. Try again"
         *   `finishSummaryCopy`: "Copy summary"
         *   `finishSummaryCopied`: "Copied"
         *   `finishSummaryDone`: "Done"
@@ -2061,14 +2077,14 @@ from Accessibility, `textScaler: 2.0` for the sheet; manual checks 8 and 9.
 *   **Type / Scope**: spec.
 *   **Proposed Changes**: The passages that describe the Finish-time prompt
     (in the Non-Goals, CUJ 2, CUJ 6 and the Replace section's divergence
-    note) now say that the Finish summary's Update row offers the update,
+    note) now say that the Finish summary's Update button offers the update,
     linking to this spec. The Workout menu's **Update template** is unchanged.
 
 #### `AGENTS.md` (Modify)
 
 *   **Type / Scope**: docs.
 *   **Proposed Changes**: In the screen map, "the Finish-time 'update the
-    template?' prompt" becomes "the Finish summary's Update row".
+    template?' prompt" becomes "the Finish summary's Update button".
 
 #### `docs/designs/workout-feedback.md` and `docs/designs/SITEMAP.md` (Modify)
 
@@ -2097,7 +2113,7 @@ from Accessibility, `textScaler: 2.0` for the sheet; manual checks 8 and 9.
         attempt;
     *   Back during Finish's read and write finishes the Workout, opens no
         sheet and leaves the opener in place;
-    *   an unlinked or undiverged Workout has no Update row;
+    *   an unlinked or undiverged Workout has no Update button;
     *   at `textScaler: 2.0` no text is clipped and the sheet scrolls.
     *   The New Bests read runs `compute`, so these tests wrap it in
         `tester.runAsync`.
@@ -2161,9 +2177,9 @@ from Accessibility, `textScaler: 2.0` for the sheet; manual checks 8 and 9.
         3-2-1, end), and Settings › Notifications lists no
         `workout_timer_prepare` or `workout_timer_completions_v2` channel.
     8.  **CUJ 5.** Finish Lower B after changing it: the sheet shows the facts,
-        New bests, `Update "Lower B"` with "Remove Hip Thrust" and
-        "Deadlift: sets changed", Copy summary and Done. Update reads
-        `"Lower B" updated`; Done returns to the screen that opened the
+        New bests, "Changes from saved workout" with "Remove Hip Thrust",
+        "Deadlift: sets changed" and an **Update saved workout** button, Copy
+        summary and Done. The button reads "Saved workout updated"; Done returns to the screen that opened the
         Workout.
     9.  **CUJ 6.** Copy a Workout summary from the Workout menu: "Workout
         summary copied" shows as a dark bar above the bottom bar and closes
