@@ -327,19 +327,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get finishSummaryNoNewBests => 'None';
 
   @override
-  String finishSummaryUpdate(String template) {
-    return 'Update \"$template\"';
-  }
+  String get finishSummaryChanges => 'Changes from saved workout';
 
   @override
-  String finishSummaryUpdated(String template) {
-    return '\"$template\" updated';
-  }
+  String get finishSummaryUpdate => 'Update saved workout';
 
   @override
-  String finishSummaryUpdateFailed(String template) {
-    return 'Couldn\'t update \"$template\"';
-  }
+  String get finishSummaryUpdated => 'Saved workout updated';
+
+  @override
+  String get finishSummaryUpdateFailed => 'Couldn\'t update. Try again';
 
   @override
   String get finishSummaryCopy => 'Copy summary';

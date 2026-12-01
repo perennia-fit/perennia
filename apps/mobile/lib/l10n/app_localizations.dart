@@ -628,23 +628,29 @@ abstract class AppLocalizations {
   /// **'None'**
   String get finishSummaryNoNewBests;
 
+  /// No description provided for @finishSummaryChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes from saved workout'**
+  String get finishSummaryChanges;
+
   /// No description provided for @finishSummaryUpdate.
   ///
   /// In en, this message translates to:
-  /// **'Update \"{template}\"'**
-  String finishSummaryUpdate(String template);
+  /// **'Update saved workout'**
+  String get finishSummaryUpdate;
 
   /// No description provided for @finishSummaryUpdated.
   ///
   /// In en, this message translates to:
-  /// **'\"{template}\" updated'**
-  String finishSummaryUpdated(String template);
+  /// **'Saved workout updated'**
+  String get finishSummaryUpdated;
 
   /// No description provided for @finishSummaryUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t update \"{template}\"'**
-  String finishSummaryUpdateFailed(String template);
+  /// **'Couldn\'t update. Try again'**
+  String get finishSummaryUpdateFailed;
 
   /// No description provided for @finishSummaryCopy.
   ///

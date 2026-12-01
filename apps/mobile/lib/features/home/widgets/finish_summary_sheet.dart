@@ -28,7 +28,7 @@ const _copiedFeedbackDuration = Duration(seconds: 2);
 /// A tap on the scrim does not close it. The Finish button sits above the
 /// rising sheet, so the second tap of a double tap on Finish lands on the
 /// scrim, and closing there would pop the Workout screen before the user saw
-/// the New Bests or the Update row. Done, a swipe-down and Back all close it.
+/// the New Bests or the Update button. Done, a swipe-down and Back all close it.
 Future<void> showFinishSummarySheet(
   BuildContext context, {
   required String workoutId,
@@ -50,7 +50,7 @@ Future<void> showFinishSummarySheet(
 }
 
 /// What the Workout came to: its facts, its New Bests, the offer to update
-/// its template when it drifted, Copy summary and Done. It reports and offers,
+/// its saved workout when it drifted, Copy summary and Done. It reports and offers,
 /// with no dialog, message or celebration.
 class FinishSummarySheet extends ConsumerStatefulWidget {
   const FinishSummarySheet({
@@ -60,6 +60,7 @@ class FinishSummarySheet extends ConsumerStatefulWidget {
   });
 
   static const sheetKey = Key('finish-summary.sheet');
+  static const templateChangesKey = Key('finish-summary.template-changes');
   static const updateTemplateKey = Key('finish-summary.update-template');
   static const copySummaryKey = Key('finish-summary.copy-summary');
   static const doneKey = Key('finish-summary.done');
@@ -172,31 +173,17 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
               ),
               const SizedBox(height: AppDimens.base),
               _NewBestsSection(summary: summary),
+              if (divergence != null && divergence.hasDivergence) ...[
+                const SizedBox(height: AppDimens.base),
+                _TemplateChangesSection(
+                  lines: templateDivergenceLines(divergence.divergence, l10n),
+                  outcome: _updateOutcome,
+                  onUpdate: _updateTemplate,
+                ),
+              ],
               const SizedBox(height: AppDimens.base),
               GroupedRows(
                 children: [
-                  if (divergence != null && divergence.hasDivergence)
-                    _ActionRow(
-                      inkKey: FinishSummarySheet.updateTemplateKey,
-                      label: switch (_updateOutcome) {
-                        _UpdateOutcome.updated => l10n.finishSummaryUpdated(
-                            divergence.templateName,
-                          ),
-                        _UpdateOutcome.failed => l10n.finishSummaryUpdateFailed(
-                            divergence.templateName,
-                          ),
-                        null => l10n.finishSummaryUpdate(
-                            divergence.templateName,
-                          ),
-                      },
-                      lines: templateDivergenceLines(
-                        divergence.divergence,
-                        l10n,
-                      ),
-                      onTap: _updateOutcome == _UpdateOutcome.updated
-                          ? null
-                          : _updateTemplate,
-                    ),
                   _ActionRow(
                     inkKey: FinishSummarySheet.copySummaryKey,
                     label: _copied
@@ -288,31 +275,77 @@ class _NewBestsNote extends StatelessWidget {
   }
 }
 
-/// A tappable row of the sheet: a label, with [lines] one per line under it.
-/// Null [onTap] disables it.
+/// The offer to update the linked saved workout: a section label, the changes
+/// one per line, and an outlined button under them.
 ///
-/// Not a ListTile, because ListTile drops the button role once `onTap` is null,
-/// and the disabled Update row stays a button that reports disabled.
+/// A button, not a row of the grouped list. As a list row in the primary text
+/// colour, `Update "Monday — Upper + Arms"` over its change lines read as a
+/// summary of what changed, and users didn't see that it was the update
+/// offer. The label says "saved workout", the UI word for a Workout Template,
+/// because the template's name is already the sheet's title.
+class _TemplateChangesSection extends StatelessWidget {
+  const _TemplateChangesSection({
+    required this.lines,
+    required this.outcome,
+    required this.onUpdate,
+  });
+
+  final List<String> lines;
+  final _UpdateOutcome? outcome;
+  final VoidCallback onUpdate;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      key: FinishSummarySheet.templateChangesKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(text: l10n.finishSummaryChanges),
+        const SizedBox(height: AppDimens.dense / 2),
+        for (final line in lines)
+          Text(
+            line,
+            style: context.textStyles.body.copyWith(
+              color: context.colors.textSecondary,
+            ),
+          ),
+        const SizedBox(height: AppDimens.dense),
+        OutlinedButton(
+          key: FinishSummarySheet.updateTemplateKey,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(AppDimens.touchTarget),
+          ),
+          // Disabled once updated: the label then reports the update.
+          onPressed: outcome == _UpdateOutcome.updated ? null : onUpdate,
+          child: Text(switch (outcome) {
+            _UpdateOutcome.updated => l10n.finishSummaryUpdated,
+            _UpdateOutcome.failed => l10n.finishSummaryUpdateFailed,
+            null => l10n.finishSummaryUpdate,
+          }),
+        ),
+      ],
+    );
+  }
+}
+
+/// A tappable row of the sheet's grouped list.
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
     required this.inkKey,
     required this.label,
-    this.lines = const <String>[],
     required this.onTap,
   });
 
   final Key inkKey;
   final String label;
-  final List<String> lines;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Semantics(
       container: true,
       button: true,
-      enabled: onTap != null,
       child: InkWell(
         key: inkKey,
         onTap: onTap,
@@ -325,26 +358,11 @@ class _ActionRow extends StatelessWidget {
                 horizontal: AppDimens.base,
                 vertical: AppDimens.dense / 2,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: context.textStyles.body.copyWith(
-                      color: onTap == null
-                          ? colors.textSecondary
-                          : colors.textPrimary,
-                    ),
-                  ),
-                  for (final line in lines)
-                    Text(
-                      line,
-                      style: context.textStyles.caption.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                ],
+              child: Text(
+                label,
+                style: context.textStyles.body.copyWith(
+                  color: context.colors.textPrimary,
+                ),
               ),
             ),
           ),
