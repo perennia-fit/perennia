@@ -1512,7 +1512,7 @@ class _PrescriptionEditorSheetState extends State<PrescriptionEditorSheet> {
       });
       return;
     }
-    final result = validatePrescription(
+    final result = validatePrescriptionWrite(
       mode: input.mode == TemplatePrescriptionMode.fixed
           ? 'fixed'
           : 'copyPrevious',

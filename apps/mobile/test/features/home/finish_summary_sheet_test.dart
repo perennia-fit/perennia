@@ -456,7 +456,7 @@ void main() {
         entryId,
         PrescriptionDraft(
           mode: PrescriptionMode.fixed,
-          values: _weightReps('140', '5'),
+          values: _reps('5'),
           repeat: 3,
         ),
       );
@@ -1099,11 +1099,7 @@ Future<_LowerB> _createLowerB(
   final templateId = await repositories.workoutTemplates.create(
     const WorkoutTemplateDraft(name: 'Lower B'),
   );
-  for (final (exerciseId, load) in <(String, String)>[
-    (deadliftId, '140'),
-    (legPressId, '200'),
-    (hipThrustId, '100'),
-  ]) {
+  for (final exerciseId in <String>[deadliftId, legPressId, hipThrustId]) {
     final entryId = await repositories.workoutTemplates.addExercise(
       templateId,
       exerciseId,
@@ -1112,7 +1108,7 @@ Future<_LowerB> _createLowerB(
       entryId,
       PrescriptionDraft(
         mode: PrescriptionMode.fixed,
-        values: _weightReps(load, '5'),
+        values: _reps('5'),
         repeat: 3,
       ),
     );
@@ -1191,7 +1187,7 @@ Future<({String workoutId, String benchId, String tricepsId})> _createPushA(
       entryId,
       PrescriptionDraft(
         mode: PrescriptionMode.fixed,
-        values: _weightReps('60', reps),
+        values: _reps(reps),
         repeat: 3,
       ),
     );
@@ -1468,4 +1464,15 @@ class _HeldDivergenceRepository extends _FakeDivergenceRepository {
     await _onRead();
     return null;
   }
+}
+
+/// Reps alone: a Workout Template Prescription holds no load.
+LoggedSet _reps(String reps) {
+  return LoggedSet.fromValues(<SetDimensionValue>[
+    SetDimensionValue(
+      dimension: DimensionId.reps,
+      entered: reps,
+      unit: TrainingUnit.repetition,
+    ),
+  ]);
 }

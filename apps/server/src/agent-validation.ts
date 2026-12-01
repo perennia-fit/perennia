@@ -2743,6 +2743,62 @@ export function validateAgentPrescription(
   return { errors, warnings };
 }
 
+/**
+ * Input to {@link validateAgentPrescriptionWrite}: a Prescription request item.
+ * `values.load` may be absent, `null` or a value; only a non-null value is
+ * rejected, so an agent's read-modify-write of a row it just read succeeds.
+ */
+export type AgentPrescriptionWriteValidationInput = Omit<
+  AgentPrescriptionValidationInput,
+  "values"
+> & {
+  values: Omit<AgentPrescriptionValidationInput["values"], "load"> & {
+    load?: AgentPrescriptionValidationInput["values"]["load"] | null;
+  };
+};
+
+/**
+ * Validates one Prescription in a create or update request.
+ *
+ * Runs {@link validateAgentPrescription}, then hard-rejects a request whose
+ * `values.load` is present and not null, whatever the mode (fixed or
+ * copyPrevious), with `prescription_load_forbidden`: Workout Templates hold no
+ * load, because the Last Session supplies it (Exercise Memory). Twin of Dart's
+ * `validatePrescriptionWrite` in `plan_validation.dart`.
+ *
+ * This rule runs on requests only, before they merge with stored rows, and
+ * never on stored rows: not on materialize, capture, archive import, sync, or
+ * a batch write's re-check of sibling rows. Undo, archive restores and pending
+ * sync queue entries can bring an old load back onto a stored row; every
+ * reader ignores it, and one old row must not block every later write to its
+ * Template. Stored-row paths keep calling {@link validateAgentPrescription}.
+ */
+export function validateAgentPrescriptionWrite(
+  input: AgentPrescriptionWriteValidationInput
+): AgentPrescriptionValidationResult {
+  const { load, ...otherValues } = input.values;
+  const base = validateAgentPrescription({
+    ...input,
+    values: load == null ? otherValues : { ...otherValues, load }
+  });
+  if (load == null) {
+    return base;
+  }
+  return {
+    errors: [
+      ...base.errors,
+      issue({
+        field: "values.load",
+        dimension: null,
+        rule: "prescription_load_forbidden",
+        message: "Workout Templates hold no load.",
+        limit: "null"
+      })
+    ],
+    warnings: base.warnings
+  };
+}
+
 function prescriptionRepeatMinIssue(): AgentSetValidationIssue {
   return issue({
     field: "repeat",

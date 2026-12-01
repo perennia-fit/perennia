@@ -16,6 +16,16 @@ Expected output contains only reusable fixed Prescription content. Captured
 Workout groups always declare `rounds: 1` because Workout facts do not retain a
 round count and any larger inferred value would multiply the logged Sets.
 
+## Plan validation
+
+`m33-plan-validation.json` (domain `plan-validation`) pins the Prescription,
+Template Group and Routine Cadence validators, dispatched on each case's
+`validator`. A `prescription` case with `"check": "write"` runs the request
+validator (`validatePrescriptionWrite`, `validateAgentPrescriptionWrite`),
+which adds the hard-reject `prescription_load_forbidden` rule; a case with no
+`check`, or `"check": "stored"`, runs the stored-row validator, which accepts
+an old load. A `"load": null` value is absent to both runners.
+
 ## Protocol plan
 
 `m36-protocol-plan.json` (domain `protocol-plan`) pins the Protocol Plan core
