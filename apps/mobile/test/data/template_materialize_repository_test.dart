@@ -626,6 +626,75 @@ void main() {
           <String>['80', '80', '75'],
         );
       });
+
+      /// Exports this database as a portable archive and restores it
+      /// (merge-only) into a fresh database, the path a lifter takes to bring
+      /// an old backup back. Returns the restored repositories after checking
+      /// that the archive really carried the stored Prescription load back.
+      Future<TrainingRepositories> restoreIntoFreshDatabase(
+        String templateId,
+        String storedLoad,
+      ) async {
+        final bytes =
+            await repositories.portableArchives.exportPortableArchive();
+        final restoredDatabase = AppDatabase.inMemory();
+        addTearDown(restoredDatabase.close);
+        final restored = TrainingRepositories(restoredDatabase);
+        await restored.portableArchives.importPortableArchive(bytes);
+
+        final restoredRow =
+            await restoredDatabase.select(restoredDatabase.prescriptions).get();
+        expect(restoredRow.single.loadEntered, storedLoad);
+        expect(restoredRow.single.loadUnit, 'kilogram');
+        return restored;
+      }
+
+      test(
+          'CUJ 13: an archive restore that brings back a Prescription load '
+          'leaves materialize on the Last Session loads', () async {
+        final benchId = await createExercise(name: 'Bench');
+        final push = await pushA(storedLoad: '100', exerciseId: benchId);
+        await pastWorkout(
+          exerciseId: benchId,
+          startedAt: monday,
+          templateId: push.templateId,
+          performed: <LoggedSet>[
+            loadReps('80', '8'),
+            loadReps('80', '8'),
+            loadReps('75', '7'),
+          ],
+        );
+        final restored = await restoreIntoFreshDatabase(push.templateId, '100');
+
+        final result = await restored.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: push.templateId),
+          now: today,
+        );
+        final sets = await restored.sets.listActiveForWorkout(result.workoutId);
+
+        expect(
+          loadsAndReps(sets),
+          <(String?, String?)>[('80', '8'), ('80', '8'), ('75', '8')],
+        );
+      });
+
+      test(
+          'CUJ 13: an archive restore that brings back a Prescription load '
+          'leaves the load absent when the exercise has no history', () async {
+        final push = await pushA(storedLoad: '100');
+        final restored = await restoreIntoFreshDatabase(push.templateId, '100');
+
+        final result = await restored.templateMaterialize.materialize(
+          TemplateMaterializeRequest(workoutTemplateId: push.templateId),
+          now: today,
+        );
+        final sets = await restored.sets.listActiveForWorkout(result.workoutId);
+
+        expect(
+          loadsAndReps(sets),
+          <(String?, String?)>[(null, '8'), (null, '8'), (null, '8')],
+        );
+      });
     });
 
     test(

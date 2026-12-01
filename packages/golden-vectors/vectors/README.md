@@ -12,7 +12,9 @@ must match the schema's constant and the Dart runner's
 `workoutCaptureGoldenSchemaVersion`; a future incompatible fixture change must
 increment all three together. Input intentionally contains fact-only comments,
 RPE, side, completion, and timing so runners prove those fields disappear.
-Expected output contains only reusable fixed Prescription content. Captured
+Expected output contains only reusable fixed Prescription content, and no load:
+version 2 strips load from every Set before adjacent Sets collapse, because
+Workout Templates hold no load (docs/designs/exercise-memory.md). Captured
 Workout groups always declare `rounds: 1` because Workout facts do not retain a
 round count and any larger inferred value would multiply the logged Sets.
 

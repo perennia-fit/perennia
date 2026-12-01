@@ -9,7 +9,7 @@
   "properties": {
     "name": {"const": "m33-workout-capture"},
     "domain": {"const": "workout-capture"},
-    "schemaVersion": {"const": 1},
+    "schemaVersion": {"const": 2},
     "schema": {"const": "m33-workout-capture.schema.json"},
     "cases": {
       "type": "array",
