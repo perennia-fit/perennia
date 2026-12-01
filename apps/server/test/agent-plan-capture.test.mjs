@@ -96,7 +96,7 @@ test("capture REST writes fixed repeat-collapsed content plus collection placeme
   assert.equal(nudges.length, 1);
 });
 
-test("update-from-workout preserves identity, memberships, links, and copyPrevious mode", async () => {
+test("update-from-workout merges an added exercise and group, keeping identity, ids, notes and copyPrevious", async () => {
   const writes = [];
   const nudges = [];
   const linked = linkedTemplateState();
@@ -132,32 +132,59 @@ test("update-from-workout preserves identity, memberships, links, and copyPrevio
     groupsChanged: true,
   });
 
+  assert.equal(body.exerciseCount, 2);
+  assert.equal(body.prescriptionCount, 2);
+  assert.equal(body.groupCount, 1);
+
   assert.equal(writes.length, 1);
   const mutation = writes[0];
   assert.equal(mutation.kind, "update");
   assert.deepEqual(mutation.rows.workoutTemplates, []);
   assert.deepEqual(mutation.rows.routineEntries, []);
 
-  const oldExercise = mutation.rows.templateExercises.find(
-    (row) => row.id === "template-exercise-bench",
+  // The unchanged bench entry and its copyPrevious Prescription are not
+  // rewritten: their ids, note and mode survive untouched.
+  assert.ok(
+    mutation.rows.templateExercises.every(
+      (row) => row.id !== "template-exercise-bench",
+    ),
   );
-  const oldPrescription = mutation.rows.prescriptions.find(
-    (row) => row.id === "prescription-copy",
+  assert.ok(
+    mutation.rows.prescriptions.every(
+      (row) => row.id !== "prescription-copy",
+    ),
   );
-  assert.ok(oldExercise.deletedAt);
-  assert.ok(oldPrescription.deletedAt);
 
-  const newCopyPrevious = mutation.rows.prescriptions.find(
-    (row) =>
-      row.id !== "prescription-copy" &&
-      row.payload.template_exercise_id !== undefined &&
-      row.payload.mode === "copy-previous",
+  assert.equal(mutation.rows.templateExercises.length, 1);
+  const appended = mutation.rows.templateExercises[0];
+  assert.equal(appended.deletedAt, null);
+  assert.equal(appended.payload.exercise_id, "exercise-row");
+  assert.equal(appended.payload.workout_template_id, "template-linked");
+  assert.equal(appended.payload.position, 1);
+  assert.equal(appended.payload.note, null);
+  assert.equal(mutation.rows.prescriptions.length, 1);
+  const appendedPrescription = mutation.rows.prescriptions[0];
+  assert.equal(appendedPrescription.payload.template_exercise_id, appended.id);
+  assert.equal(appendedPrescription.payload.mode, "fixed");
+  assert.equal(appendedPrescription.payload.repeat, 1);
+  assert.equal(appendedPrescription.payload.reps_entered, "10");
+  assert.equal(appendedPrescription.payload.load_entered, null);
+
+  assert.equal(mutation.rows.templateGroups.length, 1);
+  const group = mutation.rows.templateGroups[0];
+  assert.equal(group.payload.rounds, 1);
+  assert.equal(group.payload.position, 0);
+  assert.deepEqual(
+    mutation.rows.templateGroupMembers.map((row) => [
+      row.payload.group_id,
+      row.payload.template_exercise_id,
+      row.payload.position,
+    ]),
+    [
+      [group.id, "template-exercise-bench", 0],
+      [group.id, appended.id, 1],
+    ],
   );
-  assert.ok(newCopyPrevious);
-  assert.equal(newCopyPrevious.payload.repeat, 2);
-  assert.equal(newCopyPrevious.payload.rest_after, 90);
-  assert.equal(newCopyPrevious.payload.load_entered, null);
-  assert.equal(newCopyPrevious.payload.reps_entered, null);
 
   // These are outside the mutation by construction: Update never rewrites
   // the Template row, Routine memberships, or the provenance Link.
@@ -210,6 +237,173 @@ test("update-from-workout reports empty divergence and writes no plan rows", asy
   assert.equal(replay.status, 200);
   assert.equal((await replay.json()).duplicate, true);
   assert.equal(writes.length, 1);
+});
+
+test("update-from-workout merges CUJ 10 row by row, keeping ids and notes and writing no load", async () => {
+  const writes = [];
+  const app = createCaptureApp({
+    store: inMemoryCaptureStore({
+      workout: cuj10WorkoutSnapshot(),
+      linked: cuj10LinkedTemplateState(),
+      writes,
+    }),
+  });
+
+  const response = await postUpdate(app, {
+    idempotencyKey: "update-cuj-10",
+    workoutId: "workout-1",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.divergence, {
+    addedExercises: [{ exerciseId: "exercise-dips", exerciseName: "Dips" }],
+    removedExercises: [],
+    changedExercises: [
+      { exerciseId: "exercise-bench", exerciseName: "Bench Press" },
+      { exerciseId: "exercise-row", exerciseName: "Cable Row" },
+    ],
+    groupsChanged: true,
+  });
+  assert.equal(body.exerciseCount, 4);
+  assert.equal(body.prescriptionCount, 5);
+  assert.equal(body.groupCount, 1);
+
+  const { rows } = writes[0];
+  // Existing entries are never rewritten, so their ids and notes survive.
+  assert.deepEqual(
+    rows.templateExercises.map((row) => row.payload.exercise_id),
+    ["exercise-dips"],
+  );
+  const dips = rows.templateExercises[0];
+  assert.equal(dips.payload.position, 3);
+  assert.equal(dips.payload.note, null);
+
+  const byId = new Map(rows.prescriptions.map((row) => [row.id, row]));
+  // An added set grows the bench Prescription in place: same id, targets,
+  // rest and mode, and its stored load is nulled.
+  const bench = byId.get("prescription-bench");
+  assert.equal(bench.deletedAt, null);
+  assert.equal(bench.payload.repeat, 4);
+  assert.equal(bench.payload.reps_entered, "5");
+  assert.equal(bench.payload.rest_after, 90);
+  assert.equal(bench.payload.mode, "fixed");
+  assert.equal(bench.payload.load_entered, null);
+  assert.equal(bench.payload.load_value, null);
+  assert.equal(bench.payload.load_unit, null);
+  // A swiped-away set shrinks the row Prescription in place.
+  const row = byId.get("prescription-row");
+  assert.equal(row.deletedAt, null);
+  assert.equal(row.payload.repeat, 2);
+  assert.equal(row.payload.reps_entered, "8");
+  assert.equal(row.payload.load_entered, null);
+  assert.equal(byId.has("prescription-curl"), false);
+  const dipsPrescriptions = rows.prescriptions.filter(
+    (candidate) => candidate.payload.template_exercise_id === dips.id,
+  );
+  assert.deepEqual(
+    dipsPrescriptions.map((candidate) => [
+      candidate.payload.reps_entered,
+      candidate.payload.repeat,
+      candidate.payload.load_entered,
+      candidate.payload.mode,
+    ]),
+    [
+      ["10", 2, null, "fixed"],
+      ["8", 1, null, "fixed"],
+    ],
+  );
+
+  // The changed group keeps its id, takes the Workout's name and color with
+  // rounds 1, and its members are replaced.
+  assert.equal(rows.templateGroups.length, 1);
+  const group = rows.templateGroups[0];
+  assert.equal(group.id, "template-group-1");
+  assert.equal(group.payload.name, "Giant set");
+  assert.equal(group.payload.color_hex, "#E53935");
+  assert.equal(group.payload.rounds, 1);
+  assert.equal(group.payload.position, 0);
+  assert.deepEqual(
+    rows.templateGroupMembers
+      .filter((member) => member.deletedAt !== null)
+      .map((member) => member.id)
+      .sort(),
+    ["template-group-member-curl", "template-group-member-row"],
+  );
+  assert.deepEqual(
+    rows.templateGroupMembers
+      .filter((member) => member.deletedAt === null)
+      .map((member) => [
+        member.payload.group_id,
+        member.payload.template_exercise_id,
+        member.payload.position,
+      ]),
+    [
+      ["template-group-1", "template-exercise-row", 0],
+      ["template-group-1", "template-exercise-curl", 1],
+      ["template-group-1", dips.id, 2],
+    ],
+  );
+});
+
+test("update-from-workout gives CUJ 11 empty divergence and writes no rows", async () => {
+  const writes = [];
+  const nudges = [];
+  const workout = cuj10WorkoutSnapshot();
+  // A normal session: the planned set counts, with memory loads, missed
+  // reps, a changed rest and a reordered exercise list.
+  workout.exercises = [
+    { ...workout.exercises[1], sets: workout.exercises[1].sets.concat(workout.exercises[1].sets[0]) },
+    { ...workout.exercises[0], sets: workout.exercises[0].sets.slice(0, 3) },
+    workout.exercises[2],
+  ];
+  workout.exercises[1].sets[2] = {
+    ...workout.exercises[1].sets[2],
+    values: {
+      load: { entered: "85", unit: "kilogram" },
+      reps: { entered: "3", unit: "repetition" },
+    },
+    plannedRestAfterSeconds: 120,
+  };
+  workout.groups = [
+    {
+      sourceGroupId: "workout-group-1",
+      name: "Renamed",
+      colorHex: "#000000",
+      position: 0,
+      memberSourceWorkoutExerciseIds: [
+        "workout-exercise-curl",
+        "workout-exercise-row",
+      ],
+    },
+  ];
+  const app = createCaptureApp({
+    store: inMemoryCaptureStore({
+      workout,
+      linked: cuj10LinkedTemplateState(),
+      writes,
+    }),
+    syncNudgePublisher: nudgeRecorder(nudges),
+  });
+
+  const response = await postUpdate(app, {
+    idempotencyKey: "update-cuj-11",
+    workoutId: "workout-1",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.divergence, {
+    addedExercises: [],
+    removedExercises: [],
+    changedExercises: [],
+    groupsChanged: false,
+  });
+  assert.equal(body.exerciseCount, 3);
+  assert.equal(body.prescriptionCount, 3);
+  assert.equal(body.groupCount, 1);
+  assert.ok(
+    Object.values(writes[0].rows).every((rows) => rows.length === 0),
+  );
+  assert.deepEqual(nudges, []);
 });
 
 test("capture maps Workout integrity failures to structured 422 errors", async () => {
@@ -615,13 +809,46 @@ test(
           )
       `;
       assert.equal(updatedPrescriptions.length, 2);
+      // CUJ 10: the unchanged squat entry keeps its Template Exercise id,
+      // note and copyPrevious Prescription; the added Cable Row is appended
+      // after it with a fixed, load-free Prescription.
       const updatedCopyPrevious = updatedPrescriptions.find(
         (row) => row.payload.mode === "copy-previous",
       );
       assert.ok(updatedCopyPrevious);
+      assert.equal(updatedCopyPrevious.id, ids.linkedPrescription);
       assert.equal(updatedCopyPrevious.payload.repeat, 2);
       assert.equal(updatedCopyPrevious.payload.load_entered, null);
       assert.equal(updatedCopyPrevious.payload.reps_entered, null);
+      const appendedPrescription = updatedPrescriptions.find(
+        (row) => row.payload.mode === "fixed",
+      );
+      assert.equal(appendedPrescription.payload.reps_entered, "10");
+      assert.equal(appendedPrescription.payload.repeat, 1);
+      assert.equal(appendedPrescription.payload.load_entered, null);
+      const updatedEntries = await database.sql`
+        select id, payload
+        from template_exercises
+        where user_id = ${userId}
+          and deleted_at is null
+          and payload ->> 'workout_template_id' = ${ids.linkedTemplate}
+        order by (payload ->> 'position')::int
+      `;
+      assert.deepEqual(
+        updatedEntries.map((row) => [
+          row.payload.exercise_id,
+          row.payload.position,
+          row.payload.note,
+        ]),
+        [
+          [ids.exercise, 0, "Keep this entry note"],
+          [ids.exerciseTwo, 1, null],
+        ],
+      );
+      assert.equal(updatedEntries[0].id, ids.linkedTemplateExercise);
+      assert.equal(updateBodies[0].exerciseCount, 2);
+      assert.equal(updateBodies[0].prescriptionCount, 2);
+      assert.equal(updateBodies[0].groupCount, 1);
 
       const updatedGroupRows = await database.sql`
         select id
@@ -686,6 +913,40 @@ test(
         ),
       );
 
+      // CUJ 10, an added set: the squat's copyPrevious Prescription grows
+      // in place, keeping its id and mode, with no load written.
+      await database.db.insert(schema.loggedSets).values(
+        opaqueRow({
+          id: ids.growSet,
+          userId,
+          at,
+          payload: {
+            ...(await captureLoggedSetPayload(database, userId, ids.setTwo)),
+            id: ids.growSet,
+            position: 2,
+          },
+        }),
+      );
+      const growResponse = await postUpdate(app, {
+        idempotencyKey: `update-grow-${randomUUID()}`,
+        workoutId: ids.workout,
+      });
+      assert.equal(growResponse.status, 200);
+      const growBody = await growResponse.json();
+      assert.deepEqual(growBody.divergence.changedExercises, [
+        { exerciseId: ids.exercise, exerciseName: "Back Squat" },
+      ]);
+      assert.equal(growBody.divergence.groupsChanged, false);
+      const grownRows = await database.sql`
+        select id, payload, deleted_at
+        from prescriptions
+        where user_id = ${userId} and id = ${ids.linkedPrescription}
+      `;
+      assert.equal(grownRows[0].deleted_at, null);
+      assert.equal(grownRows[0].payload.mode, "copy-previous");
+      assert.equal(grownRows[0].payload.repeat, 3);
+      assert.equal(grownRows[0].payload.load_entered, null);
+
       await database.db.insert(schema.loggedSets).values(
         opaqueRow({
           id: ids.conflictSet,
@@ -694,7 +955,7 @@ test(
           payload: {
             ...(await captureLoggedSetPayload(database, userId, ids.setTwo)),
             id: ids.conflictSet,
-            position: 2,
+            position: 3,
           },
         }),
       );
@@ -748,7 +1009,7 @@ test(
           and e.payload ->> 'workout_template_id' = ${ids.linkedTemplate}
       `;
       assert.equal(activeRowsAfterConflict.length, 2);
-      assert.equal(nudges.length, 4);
+      assert.equal(nudges.length, 5);
     } finally {
       await database.close();
     }
@@ -923,7 +1184,7 @@ function linkedTemplateState() {
         workout_template_id: "template-linked",
         exercise_id: "exercise-bench",
         position: 0,
-        note: "content note is replaced",
+        note: "Keep this entry note",
       }),
     ],
     prescriptions: [
@@ -949,6 +1210,135 @@ function linkedTemplateState() {
     ],
     templateGroups: [],
     templateGroupMembers: [],
+  };
+}
+
+function cuj10WorkoutSnapshot() {
+  const set = (load, reps, rest) => ({
+    sourceSetId: `set-${randomUUID()}`,
+    position: 0,
+    values: {
+      ...(load === null ? {} : { load: { entered: load, unit: "kilogram" } }),
+      reps: { entered: reps, unit: "repetition" },
+    },
+    plannedRestAfterSeconds: rest,
+  });
+  const exercise = (id, name, position, sets) => ({
+    sourceWorkoutExerciseId: `workout-exercise-${id}`,
+    exerciseId: `exercise-${id}`,
+    exerciseName: name,
+    position,
+    sets: sets.map((entry, index) => ({ ...entry, position: index })),
+  });
+  return {
+    workoutId: "workout-1",
+    exercises: [
+      exercise("bench", "Bench Press", 0, [
+        set("80", "5", 90),
+        set("80", "5", 90),
+        set("82.5", "5", 90),
+        set("82.5", "4", 90),
+      ]),
+      exercise("row", "Cable Row", 1, [set("60", "8", 60), set("60", "8", 60)]),
+      exercise("curl", "Biceps Curl", 2, [set("15", "12", null), set("15", "12", null)]),
+      exercise("dips", "Dips", 3, [
+        set("20", "10", 60),
+        set("25", "10", 60),
+        set("25", "8", 60),
+      ]),
+    ],
+    groups: [
+      {
+        sourceGroupId: "workout-group-1",
+        name: "Giant set",
+        colorHex: "#E53935",
+        position: 0,
+        memberSourceWorkoutExerciseIds: [
+          "workout-exercise-row",
+          "workout-exercise-curl",
+          "workout-exercise-dips",
+        ],
+      },
+    ],
+  };
+}
+
+function cuj10LinkedTemplateState() {
+  const linked = linkedTemplateState();
+  const prescription = (id, entryId, { load = null, reps, repeat, rest }) =>
+    planRow(id, {
+      template_exercise_id: entryId,
+      mode: "fixed",
+      position: 0,
+      repeat,
+      rest_after: rest,
+      load_value: load === null ? null : Number(load),
+      load_unit: load === null ? null : "kilogram",
+      load_entered: load,
+      reps_value: Number(reps),
+      reps_unit: "repetition",
+      reps_entered: reps,
+      duration_value: null,
+      duration_unit: null,
+      duration_entered: null,
+      distance_value: null,
+      distance_unit: null,
+      distance_entered: null,
+    });
+  const entry = (name, position, note) =>
+    planRow(`template-exercise-${name}`, {
+      workout_template_id: "template-linked",
+      exercise_id: `exercise-${name}`,
+      position,
+      note,
+    });
+  return {
+    ...linked,
+    templateExercises: [
+      entry("bench", 0, "Pause at the chest"),
+      entry("row", 1, "Squeeze at the top"),
+      entry("curl", 2, null),
+    ],
+    prescriptions: [
+      // A legacy stored Template load, which the merge must null.
+      prescription("prescription-bench", "template-exercise-bench", {
+        load: "100",
+        reps: "5",
+        repeat: 3,
+        rest: 90,
+      }),
+      prescription("prescription-row", "template-exercise-row", {
+        reps: "8",
+        repeat: 3,
+        rest: 60,
+      }),
+      prescription("prescription-curl", "template-exercise-curl", {
+        reps: "12",
+        repeat: 2,
+        rest: null,
+      }),
+    ],
+    templateGroups: [
+      planRow("template-group-1", {
+        workout_template_id: "template-linked",
+        name: "Superset A",
+        color_hex: "#1E88E5",
+        rounds: 2,
+        position: 0,
+      }),
+    ],
+    templateGroupMembers: [
+      planRow("template-group-member-row", {
+        group_id: "template-group-1",
+        template_exercise_id: "template-exercise-row",
+        position: 0,
+      }),
+      planRow("template-group-member-curl", {
+        group_id: "template-group-1",
+        template_exercise_id: "template-exercise-curl",
+        position: 1,
+      }),
+    ],
   };
 }
 
@@ -983,6 +1373,7 @@ function integrationIds() {
     setOne: `set-one-${suffix}`,
     setTwo: `set-two-${suffix}`,
     setThree: `set-three-${suffix}`,
+    growSet: `grow-set-${suffix}`,
     conflictSet: `conflict-set-${suffix}`,
     phoneWorkout: `phone-workout-${suffix}`,
     phoneWorkoutExercise: `phone-workout-exercise-${suffix}`,
@@ -1170,7 +1561,7 @@ async function seedCaptureScenario(database, { userId, ids, at }) {
         workout_template_id: ids.linkedTemplate,
         exercise_id: ids.exercise,
         position: 0,
-        note: "Replaced content note",
+        note: "Keep this entry note",
       },
     }),
   );
@@ -1420,6 +1811,18 @@ function captureCatalog(userId) {
       ownerUserId: userId,
       name: "Cable Row",
       dimensions: ["reps"],
+    }),
+    exerciseFixture({
+      id: "exercise-curl",
+      ownerUserId: userId,
+      name: "Biceps Curl",
+      dimensions: ["load", "reps"],
+    }),
+    exerciseFixture({
+      id: "exercise-dips",
+      ownerUserId: userId,
+      name: "Dips",
+      dimensions: ["load", "reps"],
     }),
   ]);
 }

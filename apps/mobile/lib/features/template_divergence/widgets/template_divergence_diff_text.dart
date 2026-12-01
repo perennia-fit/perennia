@@ -5,12 +5,12 @@ import '../../../l10n/l10n.dart';
 /// the Finish summary's Update row and the Workout menu's Update template
 /// dialog.
 ///
-/// Added exercises come first, then removed, then those whose Sets changed,
-/// then a note if the exercise groups changed. Within each kind the order is
-/// the one `compareTemplateToWorkout` built: Workout order for added and
-/// changed, template order for removed, since a removed exercise has no place
-/// in the Workout. Display only: the update is all-or-nothing, never a
-/// per-item picker (the Template editor covers surgery).
+/// Added exercises come first, then removed, then those whose number of
+/// sets changed, then a note if the exercise groups changed. Within each kind
+/// the order is the one `mergeStructureIntoTemplate` built: Workout order for
+/// added and changed, template order for removed, since a removed exercise
+/// has no place in the Workout. Display only: the update is all-or-nothing,
+/// never a per-item picker (the Template editor covers surgery).
 List<String> templateDivergenceLines(
   TemplateDivergenceResult result,
   AppLocalizations l10n,

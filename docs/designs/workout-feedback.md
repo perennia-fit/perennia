@@ -4,6 +4,13 @@
 *   **Status:** Current
 *   **Date:** 2026-11-04
 
+> **Revised by [Exercise Memory](exercise-memory.md).** The Finish summary's
+> Update button now shows only for a structural change: an exercise added or
+> removed, a changed number of Counted Sets, or a change to Exercise Group
+> membership. Tapping it merges that structure into the saved workout instead
+> of replacing its content, so it no longer copies loads or reps. The passages
+> below that this changes are amended in place.
+
 --------------------------------------------------------------------------------
 
 Read first: [CONTEXT.md](../../CONTEXT.md) for the terms used here,
@@ -128,9 +135,14 @@ because of a Flutter default. That pull request fixes it and is a prerequisite
     mute. This spec fixes that: Android's rest timer channels have no sound at
     all, and the service plays no tone when the setting is off
     ([part 4](#4-cues-and-notifications)). The meaning does not change.
-*   **No change to template divergence.** What counts as a change to the
-    template, the shared `TemplateDivergenceResult` type, and what "Update"
-    writes stay as they are. Only how the changes are presented changes.
+*   **No change to template divergence here.** This spec changes only how the
+    changes are presented. What counts as a change, and what "Update" writes,
+    are defined by [Exercise Memory](exercise-memory.md#7-divergence-and-the-update-merge):
+    the trigger is structural only (an exercise added or removed, a changed
+    number of Counted Sets, or a change to Exercise Group membership; never
+    values, load, reps, rest or order), and Update merges that structure into
+    the template, keeping the targets, rests and notes of its existing
+    entries.
 *   **No celebration.** No streaks, confetti or motivational copy at Finish. New
     Bests are the only highlight, as everywhere else.
 *   **No new sync or agent surface.** Cues and messages are device behaviour.
@@ -861,10 +873,13 @@ with the Workout's other children.
         *   "Add Dips" for each added exercise, in Workout order;
         *   "Remove Hip Thrust" for each removed one, in template order (a
             removed exercise has no place in the Workout);
-        *   "Deadlift: sets changed" for each changed one, in Workout order;
+        *   "Deadlift: sets changed" for each changed one (its number of
+            Counted Sets differs from the template's), in Workout order;
         *   "Exercise groups changed" if groups changed, the existing
             `templateUpdateGroupsChangedNote`.
-    *   **Tapping the button** runs the existing `updateTemplateFromWorkout`
+    *   **Tapping the button** runs the existing `updateTemplateFromWorkout`,
+        which merges the Workout's structure into the template
+        ([Exercise Memory](exercise-memory.md#7-divergence-and-the-update-merge)),
         and ignores further taps while it runs. The button then reads "Saved
         workout updated" and is disabled. The lines stay.
     *   **On failure** it reads "Couldn't update. Try again" and stays enabled.
@@ -892,10 +907,17 @@ with the Workout's other children.
 *   **Derived values are never stored:** rest phases, Rest over and New Bests
     are computed on read. No column is added.
 *   **No behavioural analytics:** no events are recorded.
-*   **Agent surface:** none. Cues and messages are device behaviour, and
-    `TemplateDivergenceResult`, which the agent contract and the golden vectors
-    (`packages/golden-vectors/vectors/m34-plan-divergence.json`) cover, is not
-    changed. The contract diff is empty.
+*   **Agent surface:** none from this spec. Cues and messages are device
+    behaviour. `TemplateDivergenceResult`, which the agent contract and the
+    golden vectors (`packages/golden-vectors/vectors/m34-plan-divergence.json`)
+    cover, is revised by
+    [Exercise Memory](exercise-memory.md#7-divergence-and-the-update-merge):
+    divergence is structural only (added or removed exercises, a changed
+    number of Counted Sets, group membership), `changedExercises` means
+    "number of sets changed", and Update, in the app and through
+    `updateAgentWorkoutTemplateFromWorkout`, merges structure into the
+    template instead of replacing it. This spec's own contract diff is
+    empty.
 *   **Validation and analytics:** no rule changes and no golden vector changes.
 *   **CONTEXT.md:** no new terms. "Get ready" and "Rest over" are interface
     copy, not domain terms.
