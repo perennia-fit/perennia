@@ -624,7 +624,9 @@ twin in `agent-plan-capture.ts`.
     `changedExercises` now means "number of sets changed".
 
 **Update merge.** `mergeStructureIntoTemplate(TemplateMergeSnapshot,
-WorkoutStructure) -> TemplateMergePlan` is pure and golden-vectored.
+WorkoutStructure) -> TemplateStructureComparison` is pure and
+golden-vectored. It returns the divergence and the `TemplateMergePlan`
+together, so the Finish summary's row and the Update write always agree.
 
 *   **`TemplateMergeSnapshot`** extends today's `TemplateContentSnapshot` with:
     *   the entry id and position of each exercise entry;
@@ -652,6 +654,32 @@ WorkoutStructure) -> TemplateMergePlan` is pure and golden-vectored.
     *   `dissolveGroup(groupId)`: a group left with fewer than 2 members.
 *   **What it never touches:** the targets, modes, rests and notes of existing
     entries, and the order of existing entries.
+*   **Op order.** The plan lists its operations in this order:
+    `dissolveGroup` (Template group order), `removeEntry` (Template order),
+    `growRepeat` or `shrinkFromEnd` (Template order), `appendEntry` (Workout
+    order), `writeGroup` (Workout group order), `keepGroup` (Template group
+    order).
+*   **Pairing.** Entries pair with Workout Exercises by exercise id; when an
+    exercise appears more than once, the k-th Workout Exercise pairs with
+    the k-th entry in Template order.
+*   **Group matching.** A Workout group whose membership key equals a
+    Template group's is `keepGroup`. Any other Workout group is `writeGroup`
+    with the id of the first Template group, by position, that is not yet
+    matched and shares at least one member exercise; otherwise its id is
+    null. A Template group matched by neither is dissolved. Keeps are
+    matched before rewrites.
+*   **Groups count surviving members.** A Workout group counts only members
+    that stay in the Template (not removed for zero Counted Sets), and a
+    Workout group with fewer than 2 of them is no group, for both the
+    comparison and the merge.
+*   **Growing an entry with no Prescription.** `growRepeat` carries a null
+    Prescription id: add one fixed Prescription with no targets and repeat
+    n.
+*   **Planned at zero.** An entry whose planned count is 0 is not removed
+    for having 0 Counted Sets; it is unchanged.
+*   **Appended blocks.** `appendEntry` strips load from each Set first, then
+    collapses adjacent Sets with equal values and equal planned rest, so a
+    load pyramid at fixed reps becomes one block.
 *   **How it is applied.** `TemplateDivergenceRepository` applies the plan
     through the existing per-row methods, each called with one shared
     `batchId`, so Undo reverses the whole merge:

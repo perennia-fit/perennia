@@ -1,267 +1,253 @@
 {
   "name": "m34-plan-divergence",
   "domain": "plan-divergence",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "schema": "m34-plan-divergence.schema.json",
   "cases": [
     {
-      "name": "unchanged-round-trip-mixed-fixed-and-copy-previous-is-zero-divergence",
+      "name": "cuj-11-loads-missed-reps-not-done-unlogged-and-reorder-are-no-divergence",
       "template": {
         "exercises": [
           {
+            "entryId": "entry-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
+            "position": 0,
             "prescriptions": [
               {
+                "id": "rx-bench",
+                "position": 0,
                 "mode": "fixed",
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "repeat": 2,
-                "restAfterSeconds": 90
-              }
-            ]
-          },
-          {
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "prescriptions": [
-              {
-                "mode": "copyPrevious",
-                "values": {},
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
                 "repeat": 3,
-                "restAfterSeconds": 45
-              }
-            ]
-          }
-        ],
-        "groups": []
-      },
-      "workout": {
-        "workoutId": "workout-1",
-        "exercises": [
-          {
-            "sourceWorkoutExerciseId": "we-bench",
-            "exerciseId": "exercise-bench",
-            "exerciseName": "Bench Press",
-            "position": 0,
-            "sets": [
-              {
-                "sourceSetId": "set-1",
-                "position": 0,
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 90
-              },
-              {
-                "sourceSetId": "set-2",
-                "position": 1,
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 90
-              }
-            ]
-          },
-          {
-            "sourceWorkoutExerciseId": "we-row",
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "position": 1,
-            "sets": [
-              {
-                "sourceSetId": "set-3",
-                "position": 2,
-                "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 45
-              },
-              {
-                "sourceSetId": "set-4",
-                "position": 3,
-                "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 45
-              },
-              {
-                "sourceSetId": "set-5",
-                "position": 4,
-                "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 45
-              }
-            ]
-          }
-        ],
-        "groups": []
-      },
-      "expected": {
-        "divergence": {
-          "addedExercises": [],
-          "removedExercises": [],
-          "changedExercises": [],
-          "groupsChanged": false
-        },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-bench",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "100", "unit": "kilogram"},
-                    "reps": {"entered": "5", "unit": "repetition"}
-                  },
-                  "repeat": 2,
-                  "restAfterSeconds": 90
-                }
-              ]
-            },
-            {
-              "exerciseId": "exercise-row",
-              "prescriptions": [
-                {
-                  "mode": "copyPrevious",
-                  "values": {},
-                  "repeat": 3,
-                  "restAfterSeconds": 45
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
-      }
-    },
-    {
-      "name": "copy-previous-matches-differing-performed-values-per-repeat",
-      "template": {
-        "exercises": [
-          {
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "prescriptions": [
-              {
-                "mode": "copyPrevious",
-                "values": {},
-                "repeat": 2,
-                "restAfterSeconds": 45
-              }
-            ]
-          }
-        ],
-        "groups": []
-      },
-      "workout": {
-        "workoutId": "workout-2",
-        "exercises": [
-          {
-            "sourceWorkoutExerciseId": "we-row",
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "position": 0,
-            "sets": [
-              {
-                "sourceSetId": "set-1",
-                "position": 0,
-                "values": {
-                  "load": {"entered": "50", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 45
-              },
-              {
-                "sourceSetId": "set-2",
-                "position": 1,
-                "values": {
-                  "load": {"entered": "55", "unit": "kilogram"},
-                  "reps": {"entered": "6", "unit": "repetition"}
-                },
-                "plannedRestAfterSeconds": 45
-              }
-            ]
-          }
-        ],
-        "groups": []
-      },
-      "expected": {
-        "divergence": {
-          "addedExercises": [],
-          "removedExercises": [],
-          "changedExercises": [],
-          "groupsChanged": false
-        },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-row",
-              "prescriptions": [
-                {
-                  "mode": "copyPrevious",
-                  "values": {},
-                  "repeat": 1,
-                  "restAfterSeconds": 45
-                },
-                {
-                  "mode": "copyPrevious",
-                  "values": {},
-                  "repeat": 1,
-                  "restAfterSeconds": 45
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
-      }
-    },
-    {
-      "name": "extra-performed-exercise-is-added",
-      "template": {
-        "exercises": [
-          {
-            "exerciseId": "exercise-bench",
-            "exerciseName": "Bench Press",
-            "prescriptions": [
-              {
-                "mode": "fixed",
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "repeat": 1,
                 "restAfterSeconds": 90
               }
             ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "copyPrevious",
+                "targets": {},
+                "repeat": 2,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "entryId": "entry-squat",
+            "exerciseId": "exercise-squat",
+            "exerciseName": "Back Squat",
+            "position": 2,
+            "prescriptions": [
+              {
+                "id": "rx-squat",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": 180
+              }
+            ]
           }
         ],
-        "groups": []
+        "groups": [
+          {
+            "id": "group-1",
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "rounds": 3,
+            "memberExerciseIds": ["exercise-bench", "exercise-row"]
+          }
+        ]
       },
       "workout": {
-        "workoutId": "workout-3",
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "we-bench",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "82.5", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "85", "unit": "kilogram"},
+                  "reps": {"entered": "4", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-squat",
+            "exerciseName": "Back Squat",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "100", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 120
+              },
+              {
+                "values": {
+                  "load": {"entered": "100", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 180
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "name": "Superset 1",
+            "colorHex": "#43A047",
+            "memberExerciseIds": ["exercise-row", "exercise-bench"]
+          }
+        ]
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [],
+          "removedExercises": [],
+          "changedExercises": [],
+          "groupsChanged": false
+        },
+        "mergePlan": [{"op": "keepGroup", "groupId": "group-1"}]
+      }
+    },
+    {
+      "name": "cuj-10-added-exercise-added-set-swiped-away-set-and-group-change",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
             "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "entryId": "entry-curl",
+            "exerciseId": "exercise-curl",
+            "exerciseName": "Biceps Curl",
+            "position": 2,
+            "prescriptions": [
+              {
+                "id": "rx-curl",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "group-1",
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "rounds": 2,
+            "memberExerciseIds": ["exercise-row", "exercise-curl"]
+          }
+        ]
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
             "sets": [
               {
-                "sourceSetId": "set-1",
-                "position": 0,
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
                   "reps": {"entered": "5", "unit": "repetition"}
                 },
                 "plannedRestAfterSeconds": 90
@@ -269,97 +255,149 @@
             ]
           },
           {
-            "sourceWorkoutExerciseId": "we-dips",
-            "exerciseId": "exercise-dips",
-            "exerciseName": "Dips",
-            "position": 1,
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
             "sets": [
               {
-                "sourceSetId": "set-2",
-                "position": 1,
                 "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-curl",
+            "exerciseName": "Biceps Curl",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "12", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              },
+              {
+                "values": {
+                  "load": {"entered": "12", "unit": "kilogram"},
                   "reps": {"entered": "12", "unit": "repetition"}
                 },
                 "plannedRestAfterSeconds": null
               }
             ]
+          },
+          {
+            "exerciseId": "exercise-dips",
+            "exerciseName": "Dips",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "20", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "20", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {"reps": {"entered": "8", "unit": "repetition"}},
+                "plannedRestAfterSeconds": 60
+              }
+            ]
           }
         ],
-        "groups": []
+        "groups": [
+          {
+            "name": "Giant set",
+            "colorHex": "#E53935",
+            "memberExerciseIds": ["exercise-row", "exercise-curl", "exercise-dips"]
+          }
+        ]
       },
       "expected": {
         "divergence": {
-          "addedExercises": [
-            {"exerciseId": "exercise-dips", "exerciseName": "Dips"}
-          ],
+          "addedExercises": [{"exerciseId": "exercise-dips", "exerciseName": "Dips"}],
           "removedExercises": [],
-          "changedExercises": [],
-          "groupsChanged": false
-        },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-bench",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "100", "unit": "kilogram"},
-                    "reps": {"entered": "5", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 90
-                }
-              ]
-            },
-            {
-              "exerciseId": "exercise-dips",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "reps": {"entered": "12", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": null
-                }
-              ]
-            }
+          "changedExercises": [
+            {"exerciseId": "exercise-bench", "exerciseName": "Bench Press"},
+            {"exerciseId": "exercise-row", "exerciseName": "Barbell Row"}
           ],
-          "groups": []
-        }
+          "groupsChanged": true
+        },
+        "mergePlan": [
+          {"op": "growRepeat", "entryId": "entry-bench", "prescriptionId": "rx-bench", "n": 1},
+          {"op": "shrinkFromEnd", "entryId": "entry-row", "n": 1},
+          {
+            "op": "appendEntry",
+            "exerciseId": "exercise-dips",
+            "blocks": [
+              {
+                "targets": {"reps": {"entered": "10", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": 60
+              },
+              {
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 1,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "op": "writeGroup",
+            "groupId": "group-1",
+            "memberExerciseIds": ["exercise-row", "exercise-curl", "exercise-dips"],
+            "name": "Giant set",
+            "colorHex": "#E53935"
+          }
+        ]
       }
     },
     {
-      "name": "unperformed-planned-exercise-is-removed",
+      "name": "replace-after-logging-keeps-the-old-exercise-changed-and-adds-the-new-one",
       "template": {
         "exercises": [
           {
+            "entryId": "entry-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
+            "position": 0,
             "prescriptions": [
               {
+                "id": "rx-bench",
+                "position": 0,
                 "mode": "fixed",
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "repeat": 1,
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
                 "restAfterSeconds": 90
               }
             ]
           },
           {
-            "exerciseId": "exercise-incline",
-            "exerciseName": "Incline Press",
+            "entryId": "entry-fly",
+            "exerciseId": "exercise-fly",
+            "exerciseName": "Dumbbell Fly",
+            "position": 1,
             "prescriptions": [
               {
+                "id": "rx-fly",
+                "position": 0,
                 "mode": "fixed",
-                "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "repeat": 1,
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 3,
                 "restAfterSeconds": 60
               }
             ]
@@ -368,22 +406,431 @@
         "groups": []
       },
       "workout": {
-        "workoutId": "workout-4",
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "we-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
-            "position": 0,
             "sets": [
               {
-                "sourceSetId": "set-1",
-                "position": 0,
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
+                  "load": {"entered": "80", "unit": "kilogram"},
                   "reps": {"entered": "5", "unit": "repetition"}
                 },
                 "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-fly",
+            "exerciseName": "Dumbbell Fly",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "14", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-cable-fly",
+            "exerciseName": "Cable Fly",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "15", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "15", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [{"exerciseId": "exercise-cable-fly", "exerciseName": "Cable Fly"}],
+          "removedExercises": [],
+          "changedExercises": [{"exerciseId": "exercise-fly", "exerciseName": "Dumbbell Fly"}],
+          "groupsChanged": false
+        },
+        "mergePlan": [
+          {"op": "shrinkFromEnd", "entryId": "entry-fly", "n": 2},
+          {
+            "op": "appendEntry",
+            "exerciseId": "exercise-cable-fly",
+            "blocks": [
+              {
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": 60
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "replace-before-logging-removes-the-old-exercise-and-adds-the-new-one",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-fly",
+            "exerciseId": "exercise-fly",
+            "exerciseName": "Dumbbell Fly",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-fly",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-cable-fly",
+            "exerciseName": "Cable Fly",
+            "sets": [
+              {
+                "values": {"reps": {"entered": "12", "unit": "repetition"}},
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {"reps": {"entered": "12", "unit": "repetition"}},
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {"reps": {"entered": "12", "unit": "repetition"}},
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [{"exerciseId": "exercise-cable-fly", "exerciseName": "Cable Fly"}],
+          "removedExercises": [{"exerciseId": "exercise-fly", "exerciseName": "Dumbbell Fly"}],
+          "changedExercises": [],
+          "groupsChanged": false
+        },
+        "mergePlan": [
+          {"op": "removeEntry", "entryId": "entry-fly"},
+          {
+            "op": "appendEntry",
+            "exerciseId": "exercise-cable-fly",
+            "blocks": [
+              {
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "zero-counted-sets-removes-the-entry-but-not-one-planned-at-zero",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "entryId": "entry-plank",
+            "exerciseId": "exercise-plank",
+            "exerciseName": "Plank",
+            "position": 2,
+            "prescriptions": []
+          }
+        ],
+        "groups": []
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "sets": []
+          },
+          {
+            "exerciseId": "exercise-plank",
+            "exerciseName": "Plank",
+            "sets": []
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [],
+          "removedExercises": [{"exerciseId": "exercise-row", "exerciseName": "Barbell Row"}],
+          "changedExercises": [],
+          "groupsChanged": false
+        },
+        "mergePlan": [{"op": "removeEntry", "entryId": "entry-row"}]
+      }
+    },
+    {
+      "name": "an-added-exercise-with-no-sets-appends-one-empty-fixed-block",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-face-pull",
+            "exerciseName": "Face Pull",
+            "sets": []
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [{"exerciseId": "exercise-face-pull", "exerciseName": "Face Pull"}],
+          "removedExercises": [],
+          "changedExercises": [],
+          "groupsChanged": false
+        },
+        "mergePlan": [
+          {
+            "op": "appendEntry",
+            "exerciseId": "exercise-face-pull",
+            "blocks": [
+              {"targets": {}, "repeat": 1, "restAfterSeconds": null}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-prescriptions-shrink-from-the-end-past-the-last-one",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-squat",
+            "exerciseId": "exercise-squat",
+            "exerciseName": "Back Squat",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-squat-heavy",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 180
+              },
+              {
+                "id": "rx-squat-backoff",
+                "position": 1,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "10", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": 120
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-squat",
+            "exerciseName": "Back Squat",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "140", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 180
+              },
+              {
+                "values": {
+                  "load": {"entered": "140", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 180
               }
             ]
           }
@@ -393,48 +840,487 @@
       "expected": {
         "divergence": {
           "addedExercises": [],
-          "removedExercises": [
-            {"exerciseId": "exercise-incline", "exerciseName": "Incline Press"}
-          ],
-          "changedExercises": [],
+          "removedExercises": [],
+          "changedExercises": [{"exerciseId": "exercise-squat", "exerciseName": "Back Squat"}],
           "groupsChanged": false
         },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-bench",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "100", "unit": "kilogram"},
-                    "reps": {"entered": "5", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 90
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
+        "mergePlan": [{"op": "shrinkFromEnd", "entryId": "entry-squat", "n": 3}]
       }
     },
     {
-      "name": "heavier-fixed-load-is-changed",
+      "name": "an-unchanged-group-keeps-its-rounds",
       "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "entryId": "entry-curl",
+            "exerciseId": "exercise-curl",
+            "exerciseName": "Biceps Curl",
+            "position": 2,
+            "prescriptions": [
+              {
+                "id": "rx-curl",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": null
+              }
+            ]
+          },
+          {
+            "entryId": "entry-extension",
+            "exerciseId": "exercise-extension",
+            "exerciseName": "Triceps Extension",
+            "position": 3,
+            "prescriptions": [
+              {
+                "id": "rx-extension",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "group-1",
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "rounds": 3,
+            "memberExerciseIds": ["exercise-bench", "exercise-row"]
+          },
+          {
+            "id": "group-2",
+            "name": "Arms",
+            "colorHex": "#8E24AA",
+            "rounds": 2,
+            "memberExerciseIds": ["exercise-curl", "exercise-extension"]
+          }
+        ]
+      },
+      "workout": {
         "exercises": [
           {
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-curl",
+            "exerciseName": "Biceps Curl",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "12", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              },
+              {
+                "values": {
+                  "load": {"entered": "12", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              },
+              {
+                "values": {
+                  "load": {"entered": "12", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-extension",
+            "exerciseName": "Triceps Extension",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "20", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              },
+              {
+                "values": {
+                  "load": {"entered": "20", "unit": "kilogram"},
+                  "reps": {"entered": "12", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "name": "Superset 1",
+            "colorHex": "#1E88E5",
+            "memberExerciseIds": ["exercise-row", "exercise-bench"]
+          },
+          {
+            "name": "Superset 2",
+            "colorHex": "#FB8C00",
+            "memberExerciseIds": ["exercise-extension", "exercise-curl"]
+          }
+        ]
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [],
+          "removedExercises": [],
+          "changedExercises": [{"exerciseId": "exercise-curl", "exerciseName": "Biceps Curl"}],
+          "groupsChanged": false
+        },
+        "mergePlan": [
+          {"op": "growRepeat", "entryId": "entry-curl", "prescriptionId": "rx-curl", "n": 1},
+          {"op": "keepGroup", "groupId": "group-1"},
+          {"op": "keepGroup", "groupId": "group-2"}
+        ]
+      }
+    },
+    {
+      "name": "a-group-left-with-one-member-dissolves",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
             "prescriptions": [
               {
+                "id": "rx-bench",
+                "position": 0,
                 "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          },
+          {
+            "entryId": "entry-curl",
+            "exerciseId": "exercise-curl",
+            "exerciseName": "Biceps Curl",
+            "position": 2,
+            "prescriptions": [
+              {
+                "id": "rx-curl",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "12", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": null
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "group-1",
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "rounds": 2,
+            "memberExerciseIds": ["exercise-row", "exercise-curl"]
+          }
+        ]
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
                 "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "60", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              }
+            ]
+          }
+        ],
+        "groups": []
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [],
+          "removedExercises": [{"exerciseId": "exercise-curl", "exerciseName": "Biceps Curl"}],
+          "changedExercises": [],
+          "groupsChanged": true
+        },
+        "mergePlan": [
+          {"op": "dissolveGroup", "groupId": "group-1"},
+          {"op": "removeEntry", "entryId": "entry-curl"}
+        ]
+      }
+    },
+    {
+      "name": "a-group-whose-other-member-has-zero-counted-sets-dissolves",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "entryId": "entry-row",
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "position": 1,
+            "prescriptions": [
+              {
+                "id": "rx-row",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "group-1",
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "rounds": 3,
+            "memberExerciseIds": ["exercise-bench", "exercise-row"]
+          }
+        ]
+      },
+      "workout": {
+        "exercises": [
+          {
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "sets": [
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-row",
+            "exerciseName": "Barbell Row",
+            "sets": []
+          }
+        ],
+        "groups": [
+          {
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "memberExerciseIds": ["exercise-bench", "exercise-row"]
+          }
+        ]
+      },
+      "expected": {
+        "divergence": {
+          "addedExercises": [],
+          "removedExercises": [{"exerciseId": "exercise-row", "exerciseName": "Barbell Row"}],
+          "changedExercises": [],
+          "groupsChanged": true
+        },
+        "mergePlan": [
+          {"op": "dissolveGroup", "groupId": "group-1"},
+          {"op": "removeEntry", "entryId": "entry-row"}
+        ]
+      }
+    },
+    {
+      "name": "a-stored-template-load-is-ignored",
+      "template": {
+        "exercises": [
+          {
+            "entryId": "entry-bench",
+            "exerciseId": "exercise-bench",
+            "exerciseName": "Bench Press",
+            "position": 0,
+            "prescriptions": [
+              {
+                "id": "rx-bench",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {
                   "load": {"entered": "100", "unit": "kilogram"},
                   "reps": {"entered": "5", "unit": "repetition"}
                 },
-                "repeat": 1,
+                "repeat": 3,
                 "restAfterSeconds": 90
               }
             ]
@@ -443,17 +1329,26 @@
         "groups": []
       },
       "workout": {
-        "workoutId": "workout-5",
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "we-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
-            "position": 0,
             "sets": [
               {
-                "sourceSetId": "set-1",
-                "position": 0,
+                "values": {
+                  "load": {"entered": "105", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "105", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
                 "values": {
                   "load": {"entered": "105", "unit": "kilogram"},
                   "reps": {"entered": "5", "unit": "repetition"}
@@ -469,45 +1364,44 @@
         "divergence": {
           "addedExercises": [],
           "removedExercises": [],
-          "changedExercises": [
-            {"exerciseId": "exercise-bench", "exerciseName": "Bench Press"}
-          ],
+          "changedExercises": [],
           "groupsChanged": false
         },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-bench",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "105", "unit": "kilogram"},
-                    "reps": {"entered": "5", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 90
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
+        "mergePlan": []
       }
     },
     {
-      "name": "shortened-rest-on-copy-previous-is-changed",
+      "name": "an-entry-with-no-prescriptions-grows-a-new-one-and-growth-lands-on-the-last-by-position",
       "template": {
         "exercises": [
           {
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
+            "entryId": "entry-plank",
+            "exerciseId": "exercise-plank",
+            "exerciseName": "Plank",
+            "position": 0,
+            "prescriptions": []
+          },
+          {
+            "entryId": "entry-press",
+            "exerciseId": "exercise-press",
+            "exerciseName": "Overhead Press",
+            "position": 1,
             "prescriptions": [
               {
-                "mode": "copyPrevious",
-                "values": {},
+                "id": "rx-press-backoff",
+                "position": 1,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
                 "repeat": 1,
-                "restAfterSeconds": 60
+                "restAfterSeconds": 90
+              },
+              {
+                "id": "rx-press-top",
+                "position": 0,
+                "mode": "fixed",
+                "targets": {"reps": {"entered": "10", "unit": "repetition"}},
+                "repeat": 2,
+                "restAfterSeconds": 90
               }
             ]
           }
@@ -515,22 +1409,52 @@
         "groups": []
       },
       "workout": {
-        "workoutId": "workout-6",
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "we-row",
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "position": 0,
+            "exerciseId": "exercise-plank",
+            "exerciseName": "Plank",
             "sets": [
               {
-                "sourceSetId": "set-1",
-                "position": 0,
+                "values": {"duration": {"entered": "60", "unit": "second"}},
+                "plannedRestAfterSeconds": null
+              },
+              {
+                "values": {"duration": {"entered": "60", "unit": "second"}},
+                "plannedRestAfterSeconds": null
+              }
+            ]
+          },
+          {
+            "exerciseId": "exercise-press",
+            "exerciseName": "Overhead Press",
+            "sets": [
+              {
                 "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
+                  "load": {"entered": "40", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "40", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "35", "unit": "kilogram"},
                   "reps": {"entered": "8", "unit": "repetition"}
                 },
-                "plannedRestAfterSeconds": 30
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "35", "unit": "kilogram"},
+                  "reps": {"entered": "8", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
               }
             ]
           }
@@ -542,84 +1466,68 @@
           "addedExercises": [],
           "removedExercises": [],
           "changedExercises": [
-            {"exerciseId": "exercise-row", "exerciseName": "Barbell Row"}
+            {"exerciseId": "exercise-plank", "exerciseName": "Plank"},
+            {"exerciseId": "exercise-press", "exerciseName": "Overhead Press"}
           ],
           "groupsChanged": false
         },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-row",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "60", "unit": "kilogram"},
-                    "reps": {"entered": "8", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 30
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
+        "mergePlan": [
+          {"op": "growRepeat", "entryId": "entry-plank", "prescriptionId": null, "n": 2},
+          {
+            "op": "growRepeat",
+            "entryId": "entry-press",
+            "prescriptionId": "rx-press-backoff",
+            "n": 1
+          }
+        ]
       }
     },
     {
-      "name": "dissolved-superset-group-changes-without-exercise-diff",
+      "name": "an-appended-pyramid-collapses-after-the-load-strip-and-a-new-group-has-no-id",
       "template": {
         "exercises": [
           {
+            "entryId": "entry-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
+            "position": 0,
             "prescriptions": [
               {
+                "id": "rx-bench",
+                "position": 0,
                 "mode": "fixed",
-                "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
-                  "reps": {"entered": "5", "unit": "repetition"}
-                },
-                "repeat": 1,
+                "targets": {"reps": {"entered": "5", "unit": "repetition"}},
+                "repeat": 3,
                 "restAfterSeconds": 90
-              }
-            ]
-          },
-          {
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "prescriptions": [
-              {
-                "mode": "fixed",
-                "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
-                  "reps": {"entered": "8", "unit": "repetition"}
-                },
-                "repeat": 1,
-                "restAfterSeconds": 45
               }
             ]
           }
         ],
-        "groups": [
-          {"memberExerciseIds": ["exercise-bench", "exercise-row"]}
-        ]
+        "groups": []
       },
       "workout": {
-        "workoutId": "workout-7",
         "exercises": [
           {
-            "sourceWorkoutExerciseId": "we-bench",
             "exerciseId": "exercise-bench",
             "exerciseName": "Bench Press",
-            "position": 0,
             "sets": [
               {
-                "sourceSetId": "set-1",
-                "position": 0,
                 "values": {
-                  "load": {"entered": "100", "unit": "kilogram"},
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
+                  "reps": {"entered": "5", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 90
+              },
+              {
+                "values": {
+                  "load": {"entered": "80", "unit": "kilogram"},
                   "reps": {"entered": "5", "unit": "repetition"}
                 },
                 "plannedRestAfterSeconds": 90
@@ -627,65 +1535,80 @@
             ]
           },
           {
-            "sourceWorkoutExerciseId": "we-row",
-            "exerciseId": "exercise-row",
-            "exerciseName": "Barbell Row",
-            "position": 1,
+            "exerciseId": "exercise-dumbbell-row",
+            "exerciseName": "Dumbbell Row",
             "sets": [
               {
-                "sourceSetId": "set-2",
-                "position": 1,
                 "values": {
-                  "load": {"entered": "60", "unit": "kilogram"},
+                  "load": {"entered": "20", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "22.5", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "25", "unit": "kilogram"},
+                  "reps": {"entered": "10", "unit": "repetition"}
+                },
+                "plannedRestAfterSeconds": 60
+              },
+              {
+                "values": {
+                  "load": {"entered": "25", "unit": "kilogram"},
                   "reps": {"entered": "8", "unit": "repetition"}
                 },
-                "plannedRestAfterSeconds": 45
+                "plannedRestAfterSeconds": null
               }
             ]
           }
         ],
-        "groups": []
+        "groups": [
+          {
+            "name": "Superset A",
+            "colorHex": "#1E88E5",
+            "memberExerciseIds": ["exercise-bench", "exercise-dumbbell-row"]
+          }
+        ]
       },
       "expected": {
         "divergence": {
-          "addedExercises": [],
+          "addedExercises": [{"exerciseId": "exercise-dumbbell-row", "exerciseName": "Dumbbell Row"}],
           "removedExercises": [],
           "changedExercises": [],
           "groupsChanged": true
         },
-        "updatedContent": {
-          "exercises": [
-            {
-              "exerciseId": "exercise-bench",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "100", "unit": "kilogram"},
-                    "reps": {"entered": "5", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 90
-                }
-              ]
-            },
-            {
-              "exerciseId": "exercise-row",
-              "prescriptions": [
-                {
-                  "mode": "fixed",
-                  "values": {
-                    "load": {"entered": "60", "unit": "kilogram"},
-                    "reps": {"entered": "8", "unit": "repetition"}
-                  },
-                  "repeat": 1,
-                  "restAfterSeconds": 45
-                }
-              ]
-            }
-          ],
-          "groups": []
-        }
+        "mergePlan": [
+          {
+            "op": "appendEntry",
+            "exerciseId": "exercise-dumbbell-row",
+            "blocks": [
+              {
+                "targets": {"reps": {"entered": "10", "unit": "repetition"}},
+                "repeat": 3,
+                "restAfterSeconds": 60
+              },
+              {
+                "targets": {"reps": {"entered": "8", "unit": "repetition"}},
+                "repeat": 1,
+                "restAfterSeconds": null
+              }
+            ]
+          },
+          {
+            "op": "writeGroup",
+            "groupId": null,
+            "memberExerciseIds": ["exercise-bench", "exercise-dumbbell-row"],
+            "name": "Superset A",
+            "colorHex": "#1E88E5"
+          }
+        ]
       }
     }
   ]
