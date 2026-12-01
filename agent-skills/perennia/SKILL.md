@@ -278,6 +278,15 @@ validation warnings are returned on each affected item. Archive uses
 `deletedAt`, never cascades into child rows or history, and the resulting
 single Activity Log batch can be reverted with `undo-activity-batch`.
 
+Workout Templates hold targets (reps, duration, distance), never load. A
+Prescription with a non-null `load` rejects the whole `manage-plan-tree` batch
+with `prescription_load_forbidden`; omit `load` or send `load: null`. At
+materialize, each Planned Set's load comes from the exercise's Last Session,
+set by set. An agent that wants specific loads writes them onto the Workout's
+Planned Sets after materialize, with `batchWriteAgentWorkout`
+(`agent_batch_write_workout`, `log-workout`); if those Sets are performed, they
+become the next session's memory.
+
 Put every exercise the athlete should perform in a Template Exercise, with
 Prescriptions for its Sets. Template `notes` are plan guidance only:
 materialize never copies them onto the Workout, so a Template with no Template
@@ -291,27 +300,34 @@ before starting it, but the user will still find nothing to log.
 Use `materialize-workout-template` to start a new Workout from one active
 Workout Template. Supply a stable `idempotencyKey`, the IANA `timezone`, and
 optionally `startedAt`; add `routineId` plus its `slot` when fulfilling a
-Cadence entry. The server resolves `copyPrevious` from the latest completed
-Set for each Exercise (or deterministic zero-values when there is no history),
-unrolls `repeat`, enforces the 100-Set cap, records one Template Link, and
-nudges sync. Retrying the same key returns the same Workout and advances a
+Cadence entry. The server unrolls `repeat` into Planned Sets that take the
+Prescription's targets (`copyPrevious` has none) and fill each Set's load and
+any missing target from the exercise's Last Session, set by set; a load the
+exercise never performed stays empty. It enforces the 100-Set cap, records one
+Template Link, and nudges sync. Retrying the same key returns the same Workout and advances a
 rotating Routine only once.
 
 Use `capture-workout-template` to explicitly project one Workout into a new
-Workout Template. The capture strips Set annotations, preserves entered values
-and units, collapses only adjacent identical Sets into fixed Prescription
-repeats, and can optionally append the new Template to a cadence-less Routine
+Workout Template. The capture strips Set annotations and load, preserves the
+other entered values and units, collapses only adjacent identical Sets into
+fixed Prescription repeats (so a load pyramid at fixed reps becomes one block), and can optionally append the new Template to a cadence-less Routine
 or place it at a Cadence slot. Server-materialized Workouts carry the structure
 envelope needed to preserve exact Workout Exercise order and groups. When the
 response warning has rule `capture_workout_structure_unavailable`, tell the
 caller that the source was recovered from Sets only and exact order, groups,
 and archive state were unavailable. Use
 `update-workout-template-from-workout` only when the Workout has an active
-Template Link and the caller explicitly wants write-back: it replaces the
-linked Template's child content while preserving Template identity, Routine
-memberships, Template Links, and matching `copyPrevious` modes. Update returns
-the divergence it applied and writes no plan rows when that divergence is
-empty. Both commands require a stable `idempotencyKey`, reject empty Workouts,
+Template Link and the caller explicitly wants write-back: it merges the
+Workout's structure into the linked Template. Exercises added in the Workout
+are appended (one fixed Prescription per run of equal Sets, load stripped);
+exercises removed, or left with no Sets, are removed; an exercise whose number
+of Sets changed grows or shrinks its Prescriptions' `repeat` from the last
+Prescription; and changed Exercise Groups are rewritten. Existing targets,
+modes, rests, notes, Template Exercise and Prescription ids, and exercise order
+are kept, and no load is ever written. Template identity, Routine memberships
+and Template Links are untouched. Values, load, reps, rest and order are never
+compared, so update returns the divergence it applied and writes no plan rows
+when that divergence is empty. Both commands require a stable `idempotencyKey`, reject empty Workouts,
 validate atomically, and nudge sync after an applied write; logging or
 materializing a Workout never writes back implicitly.
 
