@@ -925,13 +925,14 @@ export {
   agentPlanCaptureRoute,
   agentPlanUpdateFromWorkoutRoute,
   captureAgentWorkout,
-  compareAgentTemplateToWorkout,
   createDrizzleAgentPlanCaptureStore,
+  mergeAgentStructureIntoTemplate,
   runAgentPlanCapture,
   runAgentPlanCaptureForAgent,
   runAgentPlanUpdateFromWorkout,
   runAgentPlanUpdateFromWorkoutForAgent,
   suggestAgentCapturedWorkoutTemplateName,
+  workoutStructureFromCaptureSnapshot,
   type AgentCapturedPrescription,
   type AgentCapturedTemplateContent,
   type AgentPlanCaptureIssue,
@@ -948,12 +949,14 @@ export {
   type AgentPlanMutationRows,
   type AgentPlanSupersededRow,
   type AgentPlanUpdateFromWorkoutRequest,
-  type AgentTemplateContentSnapshot,
-  type AgentTemplateDivergenceComparison,
+  type AgentTemplateMergeOp,
+  type AgentTemplateMergeSnapshot,
+  type AgentTemplateStructureComparison,
   type AgentWorkoutCaptureExerciseSnapshot,
   type AgentWorkoutCaptureGroupSnapshot,
   type AgentWorkoutCaptureSetSnapshot,
-  type AgentWorkoutCaptureSnapshot
+  type AgentWorkoutCaptureSnapshot,
+  type AgentWorkoutStructure
 } from "./agent-plan-capture.js";
 export {
   AGENT_METRIC_BATCH_WRITE_MAX_METRICS,

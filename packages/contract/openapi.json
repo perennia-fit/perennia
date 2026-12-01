@@ -15959,7 +15959,8 @@
                 "exerciseId",
                 "exerciseName"
               ]
-            }
+            },
+            "description": "Exercises whose number of sets changed."
           },
           "groupsChanged": {
             "type": "boolean"
@@ -15979,7 +15980,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Stable update key. Replays return the original capture-replace receipt without replacing content twice."
+            "description": "Stable update key. Replays return the original merge receipt without merging twice."
           },
           "workoutId": {
             "type": "string",
@@ -27486,7 +27487,7 @@
           "Agent Writes"
         ],
         "summary": "Explicitly update a linked Workout Template from its Workout.",
-        "description": "Resolves the Workout's active Template Link and capture-replaces that Template's child content while preserving Template identity (id, name, notes), Routine memberships, existing Template Links, and copyPrevious modes that still cover the same performed Set positions and rest. Exercise order and Groups come from synchronized Workout structure, with a legacy server-materialization envelope fallback; otherwise the response warns that only Set-backed Exercises can be recovered. A no-divergence comparison writes no plan rows. No implicit write-back path exists. The validator-checked replacement is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
+        "description": "Resolves the Workout's active Template Link and merges the Workout's structure into that Template: exercises added in the Workout are appended (one fixed Prescription per run of equal Sets, load stripped), exercises removed or left with no Sets are removed, an exercise whose number of Sets changed grows or shrinks its Prescriptions' repeat from the last one, and changed Exercise Group membership is rewritten (rounds 1). Existing targets, modes, rests, notes, Template Exercise and Prescription ids, exercise order and unchanged groups' rounds are kept, and no load is ever written to the Template. Template identity (id, name, notes), Routine memberships and existing Template Links are untouched. Values, load, reps, rest and order are never compared, so a no-divergence Workout writes no plan rows. Update is explicit only: no implicit write-back path exists. The validator-checked merge is one capped, atomic, idempotent, agent-provenanced Activity Log batch followed by a best-effort sync nudge.",
         "security": [
           {
             "bearerAuth": []

@@ -1579,7 +1579,7 @@ export function createAgentMcpServer({
     {
       title: "Update Agent Workout Template From Workout",
       description:
-        "Explicitly update a training program or plan by capture-replacing a Workout's linked Template content while preserving Template identity, Routine memberships, Template Links, and matching copyPrevious modes. This is never implicit; the validator-checked replacement uses the same atomic idempotent Activity Log and sync-nudge path as REST.",
+        "Explicitly update a training program or plan by merging a Workout's structure into its linked Template: added exercises are appended, removed exercises are removed, an exercise whose number of sets changed grows or shrinks its set count, and changed Exercise Group membership is rewritten. Existing targets, modes, rests, notes, ids, exercise order and unchanged groups' rounds are kept, and no load is written. Template identity, Routine memberships and Template Links are untouched. This is never implicit; the validator-checked merge uses the same atomic idempotent Activity Log and sync-nudge path as REST.",
       inputSchema: AgentMcpPlanUpdateFromWorkoutInputSchema,
       outputSchema: AgentPlanUpdateFromWorkoutResponseSchema
     },
