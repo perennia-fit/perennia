@@ -691,7 +691,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       } else {
         values = lastLoggedValues ??
             (exerciseSets.isEmpty
-                ? _withoutPlaceholders(state.firstSetValues?.values)
+                ? _withoutPlaceholders(state.firstSetValues)
                 : exerciseSets.last.values);
         // Stored units, always: a remembered 185 lb shows as 185 lb, not as
         // 185 in the unit setting.
@@ -720,20 +720,18 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
   }
 
-  /// [values] without a `"0"` reps, duration or distance: with nothing
-  /// remembered, `resolveFirstSetValues` fills those with a placeholder,
-  /// which the form shows as an empty field, as it did before Exercise
-  /// Memory, so a sparse Set never logs a zero nobody typed. A zero for them
-  /// is never a real target (`carryForwardFor` reads it the same way).
-  static LoggedSet? _withoutPlaceholders(LoggedSet? values) {
-    if (values == null) {
+  /// [planned]'s values without its placeholders: with nothing remembered,
+  /// `resolveFirstSetValues` fills reps, duration and distance with a `"0"`
+  /// placeholder, which the form shows as an empty field, as it did before
+  /// Exercise Memory, so a sparse Set never logs a zero nobody typed. A
+  /// remembered `"0"` (a 0 km Set last time) is a real value and stays.
+  static LoggedSet? _withoutPlaceholders(PlannedSetValues? planned) {
+    if (planned == null) {
       return null;
     }
     final kept = <SetDimensionValue>[
-      for (final value in values.values.values)
-        if (value.dimension == DimensionId.load ||
-            double.tryParse(value.entered) != 0)
-          value,
+      for (final value in planned.values.values.values)
+        if (!planned.placeholders.contains(value.dimension)) value,
     ];
     return kept.isEmpty ? null : LoggedSet.fromValues(kept);
   }

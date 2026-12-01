@@ -477,6 +477,8 @@ filled by one rule:
     `resolveFirstSetValues`, in its stored units. A `"0"` reps, duration or
     distance placeholder (nothing remembered) shows as an empty field, as
     it did before, so a sparse Set never logs a zero nobody typed.
+    `PlannedSetValues.placeholders` names those dimensions; a remembered
+    `"0"` (0 km last time) is a real value and shows as `0`.
 3.  Otherwise: the exercise's last Set in this Workout.
 
 `resolveFirstSetValues` runs once, when the exercise opens. One rule, one
@@ -508,6 +510,11 @@ source per case: Add set and the form never disagree.
 
     A Workout not yet read is older than every Workout read in its group.
     Neither tier can then pick differently. The server reads in one query.
+*   **Two active Template Links.** A Workout has at most one active Template
+    Link. Should a sync race leave two, the link with the smallest id, by
+    code unit, gives the Workout's Template id, on both sides and for
+    `current` as for candidates. The loaders apply this before
+    `rememberSets`, so m45 does not cover it; repository tests do.
 
 ### 4. Carry-forward with an absent load
 
@@ -579,8 +586,10 @@ The editor's mode toggle now only shows or hides the target fields.
     Prescription whose `values.load` is present and not null.
     *   `null` or a missing key passes, so an agent's read-modify-write
         succeeds.
-    *   Issue: `{ruleId: "prescription_load_forbidden", field: "values.load",
-        tier: "hard"}`.
+    *   Issue, in the existing issue shape in `errors` (the hard tier):
+        `{field: "values.load", dimension: null, rule:
+        "prescription_load_forbidden", message: "Workout Templates hold no
+        load.", limit: "null"}`.
 *   **It runs on a write:** every Prescription in a create or update request,
     before the request merges with stored rows.
     *   Callers: the editor save, `WorkoutTemplateRepository.addPrescription`
@@ -659,9 +668,17 @@ together, so the Finish summary's row and the Update write always agree.
     `growRepeat` or `shrinkFromEnd` (Template order), `appendEntry` (Workout
     order), `writeGroup` (Workout group order), `keepGroup` (Template group
     order).
-*   **Pairing.** Entries pair with Workout Exercises by exercise id; when an
-    exercise appears more than once, the k-th Workout Exercise pairs with
-    the k-th entry in Template order.
+*   **Pairing.** Entries pair with Workout Exercises by exercise id.
+*   **One exercise twice.** A Template holds an exercise at most once, and
+    the app adds a Workout Exercise for an exercise already in the Workout
+    by returning the existing row. A Workout can still hold one exercise
+    twice through sync or Replace. Such a Workout has no Update: the app's
+    divergence and Update both resolve to `null` (no Update row, no
+    write), and the server rejects it with 422
+    `capture_exercise_id_duplicate`, as capture does.
+*   **Group members resolve** to the first entry of their exercise that the
+    plan does not remove, in Template order, then to an appended one, on
+    both sides.
 *   **Group matching.** A Workout group whose membership key equals a
     Template group's is `keepGroup`. Any other Workout group is `writeGroup`
     with the id of the first Template group, by position, that is not yet
@@ -705,6 +722,11 @@ together, so the Finish summary's row and the Update write always agree.
         leaves its Prescriptions active; the merge archives a revived
         entry's Prescriptions in the same batch before adding the appended
         blocks, so the entry plans exactly the Workout's sets.
+    *   **Positions.** The app's per-row methods renumber positions as they
+        go (dissolving a group renumbers the groups after it). The server
+        writes rows directly: it leaves gaps where entries were removed and
+        appends at the largest position plus 1. Both orders are the same;
+        only the numbers differ, and nothing reads them as counts.
     *   **Undo.** One batch can write a row more than once: dissolving two
         groups renumbers the group after both. `undoBatch` checks such a
         row for staleness only against its last entry in the batch, then
@@ -980,8 +1002,9 @@ last time's set 3.
 *   **Observability.**
     *   In debug builds, `rememberSets` callers log the tier and the source
         Workout id, without values, through `debugPrint`.
-    *   The server logs `prescription_load_forbidden` rejections, without
-        values, through the existing agent request logging.
+    *   A `prescription_load_forbidden` rejection is visible in the 422
+        response body. The agent request log records no rule ids, and this
+        spec adds none.
 
 ### Additional Resources
 
@@ -1003,6 +1026,21 @@ last time's set 3.
 ## Detailed Implementation Plan
 
 Paths are from the repository root. Items are numbered across all three PRs.
+
+As built, the PRs also touched files their items do not name:
+*   PR 1: `apps/mobile/lib/data/repositories/settings_repository.dart` and
+    `apps/server/src/index.ts` (the renamed memory loader types).
+*   PR 2: `apps/mobile/lib/data/repositories/training_repositories.dart`
+    (`undoBatch` staleness, section 7),
+    `apps/mobile/lib/data/repositories/workout_template_repository.dart`
+    (the per-row merge writes) and
+    `apps/mobile/lib/data/repositories/workout_capture_repository.dart`
+    (`loadStructure`).
+*   The drift follow-up: `exercise_memory.dart` and `training_screen.dart`
+    (`PlannedSetValues.placeholders`), `template_divergence_repository.dart`
+    (one exercise twice; group member resolution), `training_repositories.dart`
+    (`rememberSetsForWorkout` link tie-break) and
+    `agent-skills/perennia/references/api-operations.md`.
 
 ### PR 1: The memory rule, where it runs, and no load in the editor
 
@@ -1512,7 +1550,7 @@ Verifies: V1, V2, V4.
     validator.
 *   Run `pnpm --filter @perennia/contract generate`.
 
-#### Item 33. `agent-skills/perennia/SKILL.md` (Modify)
+#### Item 33. `agent-skills/perennia/SKILL.md` and `agent-skills/perennia/references/api-operations.md` (Modify)
 
 *   **Type / Scope**: Agent guidance.
 *   **Proposed Changes**:
@@ -1528,6 +1566,9 @@ Verifies: V1, V2, V4.
         descriptions: materialize fills load from the Last Session, capture
         strips load (a pyramid at fixed reps becomes one block), and update
         merges structure instead of replacing the Template's child content.
+    *   The api-operations "Workout Template Materialize Shape" paragraph says
+        the same: values from the Last Session, absent load when never
+        performed. It is hand-written, outside the generated command map.
 
 #### Item 34. Tests for PR 3
 

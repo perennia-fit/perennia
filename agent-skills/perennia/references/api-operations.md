@@ -317,10 +317,14 @@ the affected item in a successful response.
 
 ## Workout Template Materialize Shape
 
-Materialize always creates a new Workout and exactly one Template Link. The
-server resolves `copyPrevious` from completed history, falls back to literal
-zero-values when the Exercise has never been performed, unrolls `repeat`, and
-rejects expansion above 100 Sets. Use the same idempotency key for retries:
+Materialize always creates a new Workout and exactly one Template Link. Each
+exercise's Planned Sets take their values from its Last Session: the latest
+earlier Workout from the same Template that performed it, else the latest
+Workout that did. Sets pair by Set Ordinal (the 1st with the 1st, an extra
+one with the last). Per dimension, a Prescription's target wins, then the
+remembered value; with no Last Session, load is absent and reps, duration
+and distance are `0`. The server unrolls `repeat` and rejects expansion
+above 100 Sets. Use the same idempotency key for retries:
 the response converges on the original server-generated ids.
 
 ```json

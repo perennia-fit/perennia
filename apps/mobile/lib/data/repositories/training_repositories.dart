@@ -12034,13 +12034,16 @@ class LoggedSetRepository {
     if (workout == null) {
       throw StateError('Workout session not found: $workoutId.');
     }
-    final link = await (_database.select(_database.templateLinks)
+    final links = await (_database.select(_database.templateLinks)
           ..where(
             (row) => row.deletedAt.isNull() & row.workoutId.equals(workoutId),
-          )
-          ..orderBy([(row) => OrderingTerm.asc(row.id)])
-          ..limit(1))
-        .getSingleOrNull();
+          ))
+        .get();
+    // Compared in Dart, by code unit, as [rememberSetsFor] and the server
+    // do, not by SQL collation.
+    final link = links.isEmpty
+        ? null
+        : links.reduce((a, b) => b.id.compareTo(a.id) < 0 ? b : a);
     return rememberSetsFor(
       current: MemoryWorkoutRef(
         id: workoutId,

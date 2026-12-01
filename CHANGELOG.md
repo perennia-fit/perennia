@@ -59,6 +59,12 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
 
 ### Fixed
 
+- **A remembered 0 shows as 0.** When the last session logged 0 km, the Track
+  form now shows 0 instead of an empty field. Only a value with nothing
+  remembered shows empty.
+- **No Update offer for a Workout that holds one exercise twice.** Such a
+  Workout (possible after sync or Replace) no longer offers to update its
+  saved workout, which would have failed; the server already refused it.
 - **A load logged in lb no longer shows as kg in the Track form.**
 - **The Finish summary's offer to update the saved workout is now a button.**
   The changes are listed under "Changes from saved workout", with an **Update

@@ -267,6 +267,42 @@ void main() {
       expect(summary.divergence.changedExercises, isEmpty);
     });
 
+    test(
+        'a Workout holding one exercise twice has no divergence and no '
+        'Update', () async {
+      final built = await createMixedTemplate();
+      final result = await repositories.templateMaterialize.materialize(
+        TemplateMaterializeRequest(workoutTemplateId: built.templateId),
+        now: DateTime(2026, 7, 12, 8),
+      );
+      // The app's own create returns the existing row, so the second one
+      // arrives as a synced row would.
+      await database.into(database.workoutExercises).insert(
+            WorkoutExercisesCompanion.insert(
+              id: 'second-bench',
+              workoutId: result.workoutId,
+              exerciseId: built.benchId,
+              position: 99,
+              updatedAt: DateTime.utc(2026, 7, 12, 8, 30),
+            ),
+          );
+      final before = _shape(await template(built.templateId));
+
+      expect(
+        await repositories.templateDivergence.summaryForWorkout(
+          result.workoutId,
+        ),
+        isNull,
+      );
+      expect(
+        await repositories.templateDivergence.updateTemplateFromWorkout(
+          result.workoutId,
+        ),
+        isNull,
+      );
+      expect(_shape(await template(built.templateId)), before);
+    });
+
     test('editing a fixed Set\'s performed value is not divergence', () async {
       final built = await createMixedTemplate();
       final result = await repositories.templateMaterialize.materialize(
