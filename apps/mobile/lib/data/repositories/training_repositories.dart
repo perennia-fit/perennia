@@ -11814,7 +11814,7 @@ class LoggedSetRepository {
       }
 
       final set = _loggedSetFromRow(setRow);
-      if (!_sameDimensionIds(set.values.dimensionIds, dimensions)) {
+      if (!sameDimensionIds(set.values.dimensionIds, dimensions)) {
         continue;
       }
 
@@ -17172,18 +17172,6 @@ RestTimerRecord _restTimerFromRow(RestTimerRow row) {
     updatedAt: row.updatedAt.toUtc(),
     deletedAt: row.deletedAt?.toUtc(),
   );
-}
-
-bool _sameDimensionIds(
-  List<DimensionId> left,
-  List<DimensionId> right,
-) {
-  if (left.length != right.length) {
-    return false;
-  }
-
-  final expected = right.toSet();
-  return expected.length == right.length && left.every(expected.contains);
 }
 
 ActivityLogEntry _activityLogEntryFromRow(ActivityLogRow row) {

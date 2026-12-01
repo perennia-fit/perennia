@@ -64,6 +64,7 @@ const DOMAINS_OWNED_ELSEWHERE = new Set([
   "workout-capture", // agent-plan-capture.golden.test.mjs
   "plan-divergence", // agent-plan-capture.golden.test.mjs
   "template-materialize", // agent-plan-materialize.test.mjs (needs Postgres)
+  "exercise-memory", // exercise-memory.golden.test.mjs
   "routine-up-next", // agent-plan-reads.test.mjs (needs Postgres)
   "effect-window", // effect-window.golden.test.mjs
   "protocol-plan", // protocol-plan.golden.test.mjs

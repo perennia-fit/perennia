@@ -307,3 +307,26 @@ same shape as a parsed one, and expects `below`, `within`, `above` or
 `general`) or null. The file is governed by the adjacent
 `m44-lab-default-range.schema.json`; its `schemaVersion`, the schema's
 constant and the Dart runner's constant move together.
+
+## Exercise Memory
+
+`m45-exercise-memory.json` (domain `exercise-memory`) pins Exercise Memory in
+both languages: `rememberSets` (which earlier Workout is an exercise's Last
+Session, and its Sets in plan order) and `plannedValuesFor` (the values each
+new Planned Set takes from its block's targets, the paired Last Session Set by
+Set Ordinal, or a placeholder with no load). The app runs it in
+`apps/mobile/test/domain/exercise_memory_golden_test.dart` against
+`apps/mobile/lib/domain/training/exercise_memory.dart`; the server runs it in
+`apps/server/test/exercise-memory.golden.test.mjs` against
+`apps/server/src/exercise-memory.ts`. The behaviour is specified in
+[`docs/designs/exercise-memory.md`](../../../docs/designs/exercise-memory.md)
+(Technical Plan sections 1 and 2).
+
+Each case gives the current Workout, the exercise's id and current
+dimensions, the candidate Workouts and Sets the memory query fetched, the
+blocks and the first Set Ordinal, and expects `{rememberedSets,
+plannedSetValues}`. Instants are ISO-8601 UTC strings, compared truncated to
+whole seconds; an absent dimension (an unknown load) is a missing key; a
+Set's optional `side` is ignored. The file is governed by the adjacent
+`m45-exercise-memory.schema.json`; its `schemaVersion`, the schema's constant
+and both runners' constants move together.

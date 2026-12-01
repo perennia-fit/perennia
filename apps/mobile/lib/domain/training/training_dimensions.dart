@@ -1,3 +1,5 @@
+import 'exercise_memory.dart' show MemoryCandidateSet;
+
 enum DimensionId {
   load,
   reps,
@@ -458,6 +460,32 @@ class SetDimensionValue {
 
   @override
   int get hashCode => Object.hash(dimension, entered, unit);
+}
+
+/// Whether [left] and [right] name exactly the same dimensions, in any
+/// order. A Set qualifies for Exercise Memory, or for "last time" anywhere,
+/// only when its dimension ids are the exercise's current ones.
+bool sameDimensionIds(
+  List<DimensionId> left,
+  List<DimensionId> right,
+) {
+  if (left.length != right.length) {
+    return false;
+  }
+
+  final expected = right.toSet();
+  return expected.length == right.length && left.every(expected.contains);
+}
+
+/// The plan order of a Workout's Sets for Exercise Memory: `position`, then
+/// `id` by code unit, the same rule as `compareSetsInPlanOrder`. Agent
+/// written Sets can share a position, so the id breaks the tie.
+int compareMemoryCandidateSetsInPlanOrder(
+  MemoryCandidateSet a,
+  MemoryCandidateSet b,
+) {
+  final byPosition = a.position.compareTo(b.position);
+  return byPosition != 0 ? byPosition : a.id.compareTo(b.id);
 }
 
 bool _orderedListEquals<T>(List<T> left, List<T> right) {
