@@ -239,14 +239,22 @@ class _CompoundPickerSheetState extends ConsumerState<CompoundPickerSheet> {
       items.add(_HeaderItem(section, isFirst: items.isEmpty));
       items.addAll(matched.map((row) => _RowItem(section, row)));
     }
-
-    // "Create" is offered unless that exact name already exists: a partial
-    // match isn't the Compound the user typed. This ignores the filter, because
-    // an active Compound with that name exists whichever Purpose is showing.
-    if (query.isNotEmpty && !_sorted.any((r) => r.lowerName == query)) {
-      items.add(_CreateItem(_search));
-    }
     return items;
+  }
+
+  /// Whether the Create row shows. It is pinned above the list, so creating a
+  /// Compound never depends on knowing to search first: the library is
+  /// expected to miss Compounds, and an empty search reads "New compound".
+  ///
+  /// It hides only when the search equals an active Compound's name: a partial
+  /// match isn't the Compound the user typed. This ignores the filter, because
+  /// an active Compound with that name exists whichever Purpose is showing.
+  bool get _showCreate {
+    if (!_loaded) {
+      return false;
+    }
+    final query = _search.toLowerCase();
+    return query.isEmpty || !_sorted.any((r) => r.lowerName == query);
   }
 
   void _toggle(String id) {
@@ -271,7 +279,7 @@ class _CompoundPickerSheetState extends ConsumerState<CompoundPickerSheet> {
     final filterId = _purposeFilterId;
     final id = await showCompoundEditorSheet(
       context,
-      initialName: name,
+      initialName: name.isEmpty ? null : name,
       initialPurposeIds: filterId == null ? null : <String>[filterId],
     );
     if (id == null || !mounted) {
@@ -422,8 +430,18 @@ class _CompoundPickerSheetState extends ConsumerState<CompoundPickerSheet> {
               onSelected: _onPurposeFilterSelected,
             ),
           ),
+        if (_showCreate) ...[
+          _CreateRow(
+            key: CompoundPickerSheet.createRowKey,
+            name: _search,
+            onTap: () => unawaited(_create(_search)),
+          ),
+          Divider(height: 1, thickness: 1, color: colors.divider),
+        ],
         Expanded(
-          child: _loaded && _items.isEmpty
+          // With a search typed and nothing matching, the Create row above is
+          // the answer, so no empty message competes with it.
+          child: _loaded && _items.isEmpty && (_search.isEmpty || !_showCreate)
               ? Center(
                   key: CompoundPickerSheet.emptyStateKey,
                   child: Padding(
@@ -441,6 +459,11 @@ class _CompoundPickerSheetState extends ConsumerState<CompoundPickerSheet> {
               : ListView.builder(
                   key: CompoundPickerSheet.listKey,
                   controller: _scrollController,
+                  // The first header has no top padding of its own; under the
+                  // Create row's divider it needs the dense gap.
+                  padding: EdgeInsets.only(
+                    top: _showCreate ? AppDimens.dense : 0,
+                  ),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: _items.length,
@@ -460,11 +483,6 @@ class _CompoundPickerSheetState extends ConsumerState<CompoundPickerSheet> {
           purposeName: _filterPurposeName(),
         ),
       _RowItem(:final section, :final row) => _buildRow(section, row),
-      _CreateItem(:final name) => _CreateRow(
-          key: CompoundPickerSheet.createRowKey,
-          name: name,
-          onTap: () => unawaited(_create(name)),
-        ),
     };
   }
 
@@ -547,12 +565,6 @@ final class _RowItem extends _PickerItem {
   final _PickerRow row;
 }
 
-final class _CreateItem extends _PickerItem {
-  const _CreateItem(this.name);
-
-  final String name;
-}
-
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required super.key,
@@ -594,6 +606,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+/// "New compound" with an empty search, otherwise 'Create "{search}"'.
 class _CreateRow extends StatelessWidget {
   const _CreateRow({
     required super.key,
@@ -601,17 +614,24 @@ class _CreateRow extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The trimmed search as typed, or empty.
   final String name;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     return ListTile(
       minTileHeight: AppDimens.touchTarget,
       leading: Icon(Icons.add, color: colors.textPrimary),
       title: Text(
-        context.l10n.compoundPickerCreate(name),
+        name.isEmpty ? l10n.compoundPickerNew : l10n.compoundPickerCreate(name),
+        // One line: the row is pinned, so a wrapped long name would push the
+        // list off a small screen with the keyboard up. The search field
+        // directly above shows the whole name.
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: context.textStyles.body.copyWith(
           color: colors.textPrimary,
           fontWeight: FontWeight.w600,

@@ -714,14 +714,26 @@ member order.
         *   each row has the name, "unit · route" and a checkbox, and a tap
             toggles it;
         *   search and the filter both apply to every section.
-*   **Create row.** When the search isn't empty and no active Compound's name
-    equals it (trimmed, case-insensitive), the last row reads **Create
-    "{search}"**.
+*   **Create row.** A row pinned between the search field (or the Purpose
+    filter row) and the list, so it stays put while the list scrolls. With an
+    empty search it reads **New compound**; with a search typed it reads
+    **Create "{search}"** on one line, ellipsized, since the search field
+    directly above shows the whole name. It hides only when an active
+    Compound's name equals the search (trimmed, case-insensitive).
+    *   **Why it is always there:** the platform library is not expected to
+        hold every Compound a user takes, so creating one is a normal step
+        while building a Protocol. A row that appeared only after typing, at
+        the bottom of the matches, read as "this can't be done" (found on the
+        emulator, 2026-12-02).
     *   **What it opens:** the Compound editor sheet in create mode, with the
         name filled in and, in PR 2, the active Purpose filter pre-tagged.
     *   **After saving:** the new Compound is selected and the search is
         cleared.
-    *   **With no matches at all,** the Create row is the only row.
+    *   **New compound** opens the editor with an empty name.
+    *   **With no matches at all,** the Create row is the only answer: no
+        empty message shows under it while a search is typed. With an empty
+        search and nothing listed (an empty library, or a Purpose filter
+        with nothing tagged), the empty message shows under it.
 *   **The selection outlives the search and filter.** Changing either never
     drops a selection.
 *   **Archived members aren't the picker's concern.** The picker lists only
@@ -1253,7 +1265,8 @@ this PR changes no golden vectors, contract or sync shape.
     (Create):**
     *   the selection kept across search;
     *   Done's count;
-    *   the Create row shown only with no exact match;
+    *   the Create row pinned above the list, reading New compound with no
+        search, and hidden only on an exact match;
     *   the result order;
     *   dismissing returns null;
     *   200 Compounds: each keystroke rebuilds within 16 ms, under the frame

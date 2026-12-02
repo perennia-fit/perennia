@@ -2635,9 +2635,13 @@
       }
     }
   },
+  "compoundPickerNew": "New compound",
+  "@compoundPickerNew": {
+    "description": "Row pinned above the Compound picker's list while the search is empty: opens the Compound editor to create one."
+  },
   "compoundPickerCreate": "Create \"{name}\"",
   "@compoundPickerCreate": {
-    "description": "Last row of the Compound picker: creates a Compound with the name the user searched for.",
+    "description": "Row pinned above the Compound picker's list: creates a Compound with the name the user searched for.",
     "placeholders": {
       "name": {
         "type": "String"

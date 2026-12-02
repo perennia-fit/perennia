@@ -28,6 +28,10 @@ the project is pre-1.0, the API is not yet stable and minor versions may break i
 
 ### Changed
 
+- **Add Compounds always offers New compound.** The Protocol editor's Compound
+  picker shows a pinned **New compound** row above the list, instead of a
+  Create row that appeared only after a search, at the bottom of the matches.
+
 - **The food picker names a food's source in plain text.** Each row shows the
   source next to the calories, instead of a bordered "Open Food Facts - ODbL"
   badge. The Open Food Facts licence notice still follows the list and stays on

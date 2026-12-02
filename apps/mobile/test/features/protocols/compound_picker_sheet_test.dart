@@ -101,9 +101,8 @@ void main() {
       expect(_isTicked(tester, CompoundPickerSection.all, 'c-1'), isTrue);
     });
 
-    testWidgets('an empty library shows the existing empty string', (
-      tester,
-    ) async {
+    testWidgets('an empty library offers New compound above the empty string',
+        (tester) async {
       await _openPicker(
         tester,
         harness: _Harness(compounds: const <CompoundRecord>[]),
@@ -111,7 +110,8 @@ void main() {
 
       expect(find.byKey(CompoundPickerSheet.emptyStateKey), findsOneWidget);
       expect(find.text('No compounds yet.'), findsOneWidget);
-      expect(find.byKey(CompoundPickerSheet.createRowKey), findsNothing);
+      expect(find.byKey(CompoundPickerSheet.createRowKey), findsOneWidget);
+      expect(find.text('New compound'), findsOneWidget);
     });
 
     testWidgets('search is trimmed, case-insensitive, and skips the unit line',
@@ -302,7 +302,21 @@ void main() {
       _compound('c-2', 'Creatine Malate'),
     ];
 
-    testWidgets('shows last on a partial match, in the case typed', (
+    testWidgets('reads New compound above the list with no search', (
+      tester,
+    ) async {
+      await _openPicker(tester, harness: _Harness(compounds: library));
+
+      expect(find.text('New compound'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(CompoundPickerSheet.createRowKey)).dy,
+        lessThan(
+          tester.getTopLeft(_row(CompoundPickerSection.all, 'c-1')).dy,
+        ),
+      );
+    });
+
+    testWidgets('stays above the list on a partial match, in the case typed', (
       tester,
     ) async {
       await _openPicker(tester, harness: _Harness(compounds: library));
@@ -312,10 +326,65 @@ void main() {
       expect(find.text('Create "CREA"'), findsOneWidget);
       expect(
         tester.getTopLeft(find.byKey(CompoundPickerSheet.createRowKey)).dy,
-        greaterThan(
-          tester.getTopLeft(_row(CompoundPickerSection.all, 'c-2')).dy,
+        lessThan(
+          tester.getTopLeft(_row(CompoundPickerSection.all, 'c-1')).dy,
         ),
       );
+    });
+
+    testWidgets('stays put while a long list scrolls', (tester) async {
+      await _openPicker(
+        tester,
+        harness: _Harness(
+          compounds: <CompoundRecord>[
+            for (var index = 0; index < 40; index += 1)
+              _compound(
+                  'c-$index', 'Compound ${index.toString().padLeft(2, '0')}'),
+          ],
+        ),
+      );
+      final before =
+          tester.getTopLeft(find.byKey(CompoundPickerSheet.createRowKey)).dy;
+
+      await tester.drag(
+        find.byKey(CompoundPickerSheet.listKey),
+        const Offset(0, -600),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getTopLeft(find.byKey(CompoundPickerSheet.createRowKey)).dy,
+        before,
+      );
+    });
+
+    testWidgets('New compound opens the editor with an empty name', (
+      tester,
+    ) async {
+      final harness = _Harness(compounds: library);
+      final host = await _openPicker(tester, harness: harness);
+
+      await tester.tap(find.byKey(CompoundPickerSheet.createRowKey));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(CompoundEditorSheet.nameFieldKey))
+            .controller!
+            .text,
+        isEmpty,
+      );
+
+      await tester.enterText(
+        find.byKey(CompoundEditorSheet.nameFieldKey),
+        'Glycine',
+      );
+      await tester.tap(find.byKey(CompoundEditorSheet.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(harness.controller.createdCompounds.single.name, 'Glycine');
+      expect(_isTicked(tester, CompoundPickerSection.all, 'created-1'), isTrue);
+      await _done(tester);
+      expect(host.results.single, <String>['created-1']);
     });
 
     testWidgets('hides on an exact match, trimmed and case-insensitive', (
@@ -329,16 +398,19 @@ void main() {
       expect(find.byKey(CompoundPickerSheet.createRowKey), findsNothing);
     });
 
-    testWidgets('hides with only whitespace typed', (tester) async {
+    testWidgets('reads New compound with only whitespace typed', (
+      tester,
+    ) async {
       await _openPicker(tester, harness: _Harness(compounds: library));
 
       await _search(tester, '   ');
 
       expect(_rowOrder(tester), hasLength(2));
-      expect(find.byKey(CompoundPickerSheet.createRowKey), findsNothing);
+      expect(find.text('New compound'), findsOneWidget);
     });
 
-    testWidgets('is the only row with no matches, also in an empty library', (
+    testWidgets('is the only answer with no matches, also in an empty library',
+        (
       tester,
     ) async {
       await _openPicker(tester, harness: _Harness(compounds: library));
@@ -1020,6 +1092,9 @@ class _PrefixedLocalizations extends AppLocalizationsEn {
   @override
   String compoundPickerCreate(String name) =>
       _p(super.compoundPickerCreate(name));
+
+  @override
+  String get compoundPickerNew => _p(super.compoundPickerNew);
 }
 
 class _PrefixedLocalizationsDelegate
