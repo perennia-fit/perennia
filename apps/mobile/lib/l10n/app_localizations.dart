@@ -6262,7 +6262,13 @@ abstract class AppLocalizations {
   /// **'Done · {count}'**
   String compoundPickerDoneCount(int count);
 
-  /// Last row of the Compound picker: creates a Compound with the name the user searched for.
+  /// Row pinned above the Compound picker's list while the search is empty: opens the Compound editor to create one.
+  ///
+  /// In en, this message translates to:
+  /// **'New compound'**
+  String get compoundPickerNew;
+
+  /// Row pinned above the Compound picker's list: creates a Compound with the name the user searched for.
   ///
   /// In en, this message translates to:
   /// **'Create \"{name}\"'**

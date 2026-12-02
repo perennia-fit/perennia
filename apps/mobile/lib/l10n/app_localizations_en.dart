@@ -3930,6 +3930,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get compoundPickerNew => 'New compound';
+
+  @override
   String compoundPickerCreate(String name) {
     return 'Create \"$name\"';
   }
